@@ -67,6 +67,10 @@
   .panel .sub{font-size:12px;color:var(--dim);margin:3px 0 0}
   .panelhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
   .panelhead select{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)}
+  .refibar{display:flex;flex-wrap:wrap;gap:10px 18px;margin:2px 0 14px}
+  .refibar label{font-size:12px;color:var(--dim);display:flex;flex-direction:column;gap:4px}
+  .refibar input{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);width:118px}
+  .refi-rate{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);width:72px}
   .chartwrap{margin-top:10px}
   svg text{font-family:"IBM Plex Sans",system-ui,sans-serif}
   .legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -204,6 +208,7 @@
     <button class="tab" role="tab" id="tabbtn-transactions" aria-selected="false" data-tab="transactions">Transactions</button>
     <button class="tab" role="tab" id="tabbtn-insights" aria-selected="false" data-tab="insights">Insights</button>
     <button class="tab" role="tab" id="tabbtn-tax" aria-selected="false" data-tab="tax">Tax prep</button>
+    <button class="tab" role="tab" id="tabbtn-yoy" aria-selected="false" data-tab="yoy">YoY</button>
     <button class="tab" role="tab" id="tabbtn-mortgage" aria-selected="false" data-tab="mortgage">Mortgage</button>
   </nav>
   <button class="tabscroll" id="tabScrollHint" hidden aria-label="Scroll tabs to see more sections" title="More sections →">›</button>
@@ -285,6 +290,12 @@
     </div>
   </section>
 
+  <!-- ============ YEAR OVER YEAR ============ -->
+  <section id="tab-yoy" role="tabpanel" aria-labelledby="tabbtn-yoy" hidden>
+    <div class="pillrow" role="group" aria-label="Compare by" id="yoyDimRow"></div>
+    <div id="yoyBody"></div>
+  </section>
+
   <!-- ============ MORTGAGE ============ -->
   <section id="tab-mortgage" role="tabpanel" aria-labelledby="tabbtn-mortgage" hidden>
     <div id="mortgageBody"></div>
@@ -344,6 +355,7 @@ let edits = {};
 try { edits = JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch(e){ edits = {}; }
 const state = {
   period: "ytd",
+  yoyDim: "cat",
   excludeCapex: false,
   chartLevel: "cat", pieLevel: "cat",
   chartHidden: new Set(), pieHidden: new Set(),
@@ -1042,35 +1054,111 @@ function renderTax(){
   };
 }
 
-/* ================= mortgage ================= */
+/* ================= mortgage: refinance scenarios ================= */
+const refi = { balance: 492522, curPI: 3343, curYears: 27, costs: 6000, taxesYr: 9975,
+  scen: [ {rate: 7.21, years: 30}, {rate: 6.95, years: 20}, {rate: 6.55, years: 15} ] };
+const pmtFor = (bal, ratePct, years) => { const r = ratePct/100/12, n = Math.max(1, Math.round(years*12)); return r > 0 ? bal*r/(1 - Math.pow(1 + r, -n)) : bal/n; };
+const impliedRate = (bal, pmt, years) => { let lo = 0, hi = 30; for (let i = 0; i < 60; i++){ const mid = (lo + hi)/2; if (pmtFor(bal, mid, years) < pmt) lo = mid; else hi = mid; } return (lo + hi)/2; };
+function refiTable(){
+  const escMo = refi.taxesYr/12;
+  const curInt = refi.curPI*Math.max(1, Math.round(refi.curYears*12)) - refi.balance;
+  const signed = v => (v > 0.5 ? "+" : "") + money(v);
+  let h = '<div class="tscroll"><table class="dt"><tr><th>Scenario</th><th>Rate</th><th>Term</th><th class="num">Monthly P&amp;I</th><th class="num">All-in / mo</th><th class="num">\u0394 P&amp;I / mo</th><th class="num">Total interest</th><th class="num">Interest saved</th><th>Breakeven</th></tr>';
+  h += '<tr><td>Current loan</td><td>' + impliedRate(refi.balance, refi.curPI, refi.curYears).toFixed(2) + '% implied</td><td>' + refi.curYears + ' yrs left</td><td class="num">' + money(refi.curPI) + '</td><td class="num">' + money(refi.curPI + escMo) + '</td><td class="num">\u2014</td><td class="num">' + money(curInt) + '</td><td class="num">\u2014</td><td>\u2014</td></tr>';
+  refi.scen.forEach((sc, i) => {
+    const pi = pmtFor(refi.balance, sc.rate, sc.years);
+    const intT = pi*sc.years*12 - refi.balance;
+    const save = refi.curPI - pi;
+    const be = save > 0 ? Math.ceil(refi.costs/save) + ' mo' : '\u2014';
+    h += '<tr><td>Refinance</td><td><input class="refi-rate" data-i="' + i + '" type="number" step="0.01" min="0" value="' + sc.rate + '" aria-label="Refinance rate, ' + sc.years + ' year term">%</td><td>' + sc.years + ' yr</td><td class="num">' + money(pi) + '</td><td class="num">' + money(pi + escMo) + '</td><td class="num">' + signed(pi - refi.curPI) + '</td><td class="num">' + money(intT) + '</td><td class="num">' + signed(curInt - intT) + '</td><td>' + be + '</td></tr>';
+  });
+  return h + '</table></div>';
+}
+function bindRefiRates(){
+  document.querySelectorAll(".refi-rate").forEach(inp => inp.addEventListener("change", () => {
+    const v = parseFloat(inp.value);
+    if (!isNaN(v) && v >= 0) refi.scen[+inp.dataset.i].rate = v;
+    $("refiTable").innerHTML = refiTable(); bindRefiRates();
+  }));
+}
 function renderMortgage(){
-  const allPays = effTxns().filter(t => t.c === "mortgage").sort((a,b) => a.d.localeCompare(b.d));
-  const pays = allPays;
-  const oddPays = allPays.filter(t => /wallpaper/i.test(t.n)); /* filed under Mortgage in the books but not loan payments */
-  const total = pays.reduce((s,t) => s + t.a, 0);
-  let html = '<div class="cards">' +
-    '<div class="card"><div class="k">Paid to Leader Bank (in the data)</div><div class="v">' + money(total) + '</div><div class="per">' + pays.length + " payments, " + monthLabel(monthOf(pays[0].d)) + " – " + monthLabel(monthOf(pays[pays.length-1].d)) + "</div></div>" +
-    '<div class="card"><div class="k">Payment, Nov–Dec 2026</div><div class="v">$5,100</div><div class="per">per month</div></div>' +
-    '<div class="card net"><div class="k">From Jan 1, 2027</div><div class="v">$4,173.90</div><div class="per">per month · escrow collects taxes only</div></div></div>';
-  html += '<div class="panel"><h2>How the payment got here</h2>' +
-    '<div class="kv"><span>Apr 2025 – Jul 2026</span><b>$4,100 / month</b></div>' +
-    '<div class="kv"><span>Aug 2026</span><b>$4,155.70</b></div>' +
-    '<p class="note">August was $4,130 plus a one-off $25.70 escrow overage payment.</p>' +
-    '<div class="kv"><span>Sep 2026</span><b>$4,130</b></div>' +
-    '<div class="kv"><span>Oct 2026</span><b>$9,230 — two payments</b></div>' +
-    '<p class="note">Not a duplicate: the regular $4,130 landed Oct 20, and a past-due notice for the Oct 1 due date brought a second payment of $5,100 on Oct 21.</p>' +
-    '<div class="kv"><span>Nov – Dec 2026</span><b>$5,100 / month</b></div>' +
-    '<div class="kv"><span>From Jan 1, 2027</span><b>$4,173.90 / month</b></div>' +
-    '<p class="note">The prior hazard policy lapsed Mar 21, 2026; Leader Bank force-placed insurance through Oct 21, 2026 ($2,637.77 to escrow). The American Modern policy is paid directly now, so from Jan 2027 escrow collects taxes only. Balance ≈ $492,522 at Oct 20, 2026 (loan ending 0987).</p></div>';
-  if (oddPays.length) html += '<p class="note">Not a loan payment (filed under Mortgage in the books): ' + oddPays.map(t => money(t.a, true) + " on " + t.d + " — wallpaper via Leader Bank bill pay, included in the total above").join("; ") + ".</p>";
-  html += '<div class="panel"><h2>Every payment in the data</h2><div class="tscroll"><table class="dt"><tr><th>Date</th><th>Payee</th><th class="num">Amount</th></tr>' +
-    pays.map(t => "<tr><td class='mono'>" + esc(t.d) + "</td><td>Leader Bank</td><td class='num'>" + money(t.a, true) + "</td></tr>").join("") +
-    '<tr class="tot"><td colspan="2">Total</td><td class="num">' + money(total, true) + "</td></tr></table></div></div>";
-  $("mortgageBody").innerHTML = html;
+  const f = (label, key, val) => '<label>' + label + '<input class="refi-in" data-k="' + key + '" type="number" step="any" min="0" value="' + val + '"></label>';
+  $("mortgageBody").innerHTML =
+    '<div class="panel"><h2>Refinance scenarios</h2>' +
+    '<div class="refibar">' +
+    f("Balance $", "balance", refi.balance) +
+    f("Current P&amp;I $/mo", "curPI", refi.curPI) +
+    f("Yrs left on current loan", "curYears", refi.curYears) +
+    f("Closing costs $", "costs", refi.costs) +
+    f("Taxes $/yr", "taxesYr", refi.taxesYr) +
+    '</div><div id="refiTable">' + refiTable() + '</div>' +
+    '<p class="note" style="margin-top:10px">Taxes (escrow) are the same in every scenario \u2014 the differences are principal &amp; interest only. The current-loan rate is implied by its balance, payment and years left.</p></div>';
+  $("mortgageBody").querySelectorAll(".refi-in").forEach(inp => inp.addEventListener("change", () => {
+    const v = parseFloat(inp.value);
+    if (!isNaN(v) && v >= 0) refi[inp.dataset.k] = v;
+    $("refiTable").innerHTML = refiTable(); bindRefiRates();
+  }));
+  bindRefiRates();
+}
+
+/* ================= year over year ================= */
+const cleanPayeeY = p => {
+  if (/^Leader Bank\b/i.test(p)) return "Leader Bank";
+  if (/^Town of Arlington\b/i.test(p)) return "Town of Arlington";
+  const des = p.match(/^(.+?)\s+DES:/i);
+  if (des) return ({NGRID06: "National Grid", VERIZON: "Verizon", EVERSOURCE: "Eversource", "FIRST REPUBLIC": "First Republic"})[des[1].toUpperCase()] || des[1];
+  const z = p.match(/^Zelle (?:Transfer|payment to)\s+(?:CONF# [^;]+;\s*)?(.+?)(?:\s+for\s+["\u201c].*)?(?:\s*;\s*Conf#.*|\s+Conf#.*)?$/i);
+  if (z) return "Zelle — " + z[1].trim();
+  return p;
+};
+function renderYoY(){
+  const dims = [["cat", "Category"], ["sub", "Subcategory"], ["payee", "Payee"]];
+  $("yoyDimRow").innerHTML = dims.map(([k, l]) => '<button class="pill" data-dim="' + k + '" aria-pressed="' + (state.yoyDim === k) + '">' + l + '</button>').join("");
+  $("yoyDimRow").querySelectorAll("[data-dim]").forEach(b => b.addEventListener("click", () => { state.yoyDim = b.dataset.dim; renderYoY(); }));
+  const years = [...new Set(TXNS.map(t => +t.d.slice(0, 4)))].sort((a, b) => a - b);
+  const lastI = years.length - 1;
+  let rows = [];
+  if (state.yoyDim === "payee"){
+    const per = years.map(y => {
+      const months = monthRange(y + "-01", y + "-12");
+      const m = new Map();
+      for (const t of effTxns()){
+        if (isIncomeKey(t.c) || isExcludedKey(t.c) || subInfo(t.c).cat === "Needs review") continue;
+        if (state.excludeCapex && subInfo(t.c).cat === "CapEx") continue;
+        const sh = monthShares(t).filter(x => months.includes(x.month));
+        if (!sh.length) continue;
+        const pk = cleanPayeeY(t.p);
+        m.set(pk, (m.get(pk) || 0) + sh.reduce((s2, x) => s2 + x.amount, 0));
+      }
+      return m;
+    });
+    const keys = new Set(); per.forEach(m => m.forEach((v, k) => keys.add(k)));
+    rows = [...keys].map(k => ({ label: k, vals: per.map(m => m.get(k) || 0) }));
+    rows.sort((a, b) => b.vals[lastI] - a.vals[lastI]);
+    rows = rows.slice(0, 30);
+  } else {
+    const maps = years.map(y => groupTotals(aggregate(monthRange(y + "-01", y + "-12"), {exclCapex: state.excludeCapex}), state.yoyDim));
+    const keys = new Set(); maps.forEach(m => m.forEach((v, k) => keys.add(k)));
+    rows = [...keys]
+      .filter(k => state.yoyDim === "cat" ? k !== "Excluded" : subInfo(k).cat !== "Excluded")
+      .map(k => ({ label: state.yoyDim === "cat" ? k : subInfo(k).cat + " \u2014 " + subInfo(k).label,
+                   vals: maps.map(m => (m.get(k) || {total: 0}).total) }));
+    rows.sort((a, b) => b.vals[lastI] - a.vals[lastI]);
+  }
+  let h = '<div class="panel"><div class="tscroll"><table class="dt"><tr><th>' + dims.find(d => d[0] === state.yoyDim)[1] + '</th>' +
+    years.map(y => '<th class="num">' + y + '</th>').join("") +
+    '<th class="num">\u0394 vs ' + years[lastI - 1] + '</th><th class="num">%</th></tr>';
+  for (const r of rows){
+    const d = r.vals[lastI] - r.vals[lastI - 1];
+    const pc = r.vals[lastI - 1] ? d/Math.abs(r.vals[lastI - 1])*100 : null;
+    h += '<tr><td>' + esc(r.label) + '</td>' + r.vals.map(v => '<td class="num">' + money(v) + '</td>').join("") +
+      '<td class="num">' + (d > 0.5 ? "+" : "") + money(d) + '</td><td class="num">' + (pc === null ? "\u2014" : (pc >= 0 ? "+" : "\u2212") + Math.abs(pc).toFixed(0) + "%") + '</td></tr>';
+  }
+  $("yoyBody").innerHTML = h + '</table></div></div>';
 }
 
 /* ================= tabs + main render ================= */
-const TAB_NAMES = ["overview","transactions","insights","tax","mortgage"];
+const TAB_NAMES = ["overview","transactions","insights","tax","yoy","mortgage"];
 function switchTab(name, focusTab){
   if (!TAB_NAMES.includes(name)) name = "overview";
   state.tab = name;
@@ -1127,6 +1215,7 @@ function renderAll(){
   renderPeriodRow(); renderHeadline(agg, months);
   renderBarChart(agg, months); renderPie(agg); renderPL(agg, months);
   renderTxns(); renderInsights(); renderTax();
+  if (state.tab === "yoy") renderYoY();
   if (state.tab === "mortgage") renderMortgage();
 }
 
