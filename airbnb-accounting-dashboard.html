@@ -151,6 +151,27 @@
   footer ul{list-style:none;margin:8px 0 0;padding:0}
   footer li a{display:inline-block;padding:4px 0;font-size:12.5px;color:var(--dim);text-decoration:underline dotted;text-underline-offset:2px}
   .err{border:1px solid var(--red);color:var(--red);border-radius:8px;padding:14px;margin-top:20px;font-size:14px}
+  /* tab-bar scroll hint (mobile: Mortgage sits off-screen) */
+  .tabswrap{position:relative}
+  .tabscroll{position:absolute;right:0;top:22px;height:42px;width:34px;border:0;border-left:1px solid var(--border);
+    background:var(--surface);color:var(--navy);font-size:20px;font-weight:700;cursor:pointer;line-height:1}
+  .tabscroll[hidden]{display:none}
+  /* compact transaction rows */
+  .txlist.compact .txrow{padding:6px 14px}
+  .txlist.compact .txrow .ctl{display:none}
+  .txlist.compact .txrow.expanded .ctl{display:flex}
+  .txlist.compact .txrow{cursor:pointer}
+  /* print: hand the visible tab to a preparer on paper — no nav, pills, buttons or search */
+  @media print{
+    body{background:#fff;color:#000}
+    .tabs,.tabswrap .tabscroll,.pillrow,.txbar,footer ul,.btn,#txMore,.reviewline button{display:none !important}
+    main{max-width:none;padding:0}
+    .panel,.card,.txlist,.plscroll{border-color:#bbb;break-inside:avoid}
+    .plscroll,.txlist{overflow:visible}
+    section[hidden]{display:none !important}
+    a{color:#000;text-decoration:none}
+    footer{break-inside:avoid}
+  }
 </style>
 </head>
 <body>
@@ -159,13 +180,16 @@
   <p class="intro">212 Pleasant Street, Arlington — the Guest Cottage books, from the property's bank account.</p>
   <p class="stamp" id="stamp">Loading the books…</p>
 
-  <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+  <div class="tabswrap">
+  <nav class="tabs" id="tabBar" role="tablist" aria-label="Dashboard sections">
     <button class="tab" role="tab" id="tabbtn-overview" aria-selected="true" data-tab="overview">Overview</button>
     <button class="tab" role="tab" id="tabbtn-transactions" aria-selected="false" data-tab="transactions">Transactions</button>
     <button class="tab" role="tab" id="tabbtn-insights" aria-selected="false" data-tab="insights">Insights</button>
     <button class="tab" role="tab" id="tabbtn-tax" aria-selected="false" data-tab="tax">Tax prep</button>
     <button class="tab" role="tab" id="tabbtn-mortgage" aria-selected="false" data-tab="mortgage">Mortgage</button>
   </nav>
+  <button class="tabscroll" id="tabScrollHint" hidden aria-label="Scroll tabs to see more sections" title="More sections →">›</button>
+  </div>
 
   <!-- ============ OVERVIEW ============ -->
   <section id="tab-overview" role="tabpanel" aria-labelledby="tabbtn-overview">
@@ -214,13 +238,15 @@
     <div class="txbar">
       <input type="search" id="txSearch" placeholder="Search payee or description…" aria-label="Search transactions" />
       <button class="btn ghost" id="txCsv">Export CSV</button>
+      <button class="btn ghost" id="txCompact" aria-pressed="false">Compact rows</button>
+      <button class="btn ghost" id="txExportEdits" hidden>Export my edits</button>
       <button class="btn ghost" id="txResetEdits" hidden>Reset page edits</button>
     </div>
     <p class="shownct" id="txMonthNote" hidden></p>
     <div class="txlist" id="txList"></div>
     <p class="shownct" id="txCount"></p>
     <div style="text-align:center;margin-top:10px"><button class="btn ghost" id="txMore" hidden>Show more</button></div>
-    <p class="note" style="margin-top:14px">You can re-file a charge or spread it across months right here — changes are saved in this browser only and update every view on this page. The Muse dashboard remains the record; edits made here don't sync back to it.</p>
+    <p class="note" style="margin-top:14px">You can re-file a charge or spread it across months right here — changes are saved in this browser only and update every view on this page. The Muse dashboard remains the record; edits made here don't sync back automatically. Use <b>Export my edits</b> (appears once you've made an edit) to download them as a file you can hand back so they can be applied in the Muse dashboard.</p>
   </section>
 
   <!-- ============ INSIGHTS ============ -->
@@ -304,7 +330,7 @@ const state = {
   chartHidden: new Set(), pieHidden: new Set(),
   selMonth: null, selGroup: null,
   plMonths: true, plOpen: new Set(),
-  txFilter: "All", txSearch: "", txMonth: null, txShown: 100,
+  txFilter: "All", txSearch: "", txMonth: null, txShown: 100, txCompact: false,
   taxYear: 2026,
   tab: "overview",
 };
@@ -519,7 +545,7 @@ function renderBarChart(agg, months){
     for (const sg of s.segs){
       const h = sg.v / maxV * plotH; y -= h;
       svg += '<rect x="' + (cx-bw/2) + '" y="' + y + '" width="' + bw + '" height="' + h + '" fill="' + keyColor(sg.gk, level) + '"><title>' + esc(keyLabel(sg.gk, level)) + ": " + money(sg.v) + '</title></rect>';
-      if (h >= 15 && bw >= 26) svg += '<text x="' + cx + '" y="' + (y + h/2 + 3) + '" font-size="9.5" fill="#fff" text-anchor="middle">' + moneyK(sg.v) + '</text>';
+      if (h >= 15 && bw >= 26) svg += '<text x="' + cx + '" y="' + (y + h/2 + 3) + '" font-size="9.5" fill="#fff" text-anchor="middle" style="paint-order:stroke;stroke:rgba(0,0,0,.32);stroke-width:2.5px">' + moneyK(sg.v) + '</text>';
     }
     if (s.posTotal > 0) svg += '<text x="' + cx + '" y="' + (y - 4) + '" font-size="9.5" font-weight="600" fill="var(--text)" text-anchor="middle">' + moneyK(s.total) + '</text>';
     if (s.income > 0) pts.push([cx, padT + plotH - s.income/maxV*plotH, s.income]);
@@ -601,8 +627,8 @@ function renderPie(agg){
       const mid = (a0 + a1)/2, pct = (frac*100).toFixed(1) + "%";
       if (frac >= 0.09){
         const [lx,ly] = polar(cx, cy, (R+r)/2, mid);
-        svg += '<text x="' + lx + '" y="' + (ly-1) + '" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">' + esc(keyLabel(row.gk, level)) + '</text>' +
-               '<text x="' + lx + '" y="' + (ly+12) + '" font-size="10.5" fill="#fff" text-anchor="middle">' + pct + "</text>";
+        svg += '<text x="' + lx + '" y="' + (ly-1) + '" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" style="paint-order:stroke;stroke:rgba(0,0,0,.32);stroke-width:2.5px">' + esc(keyLabel(row.gk, level)) + '</text>' +
+               '<text x="' + lx + '" y="' + (ly+12) + '" font-size="10.5" fill="#fff" text-anchor="middle" style="paint-order:stroke;stroke:rgba(0,0,0,.32);stroke-width:2.5px">' + pct + "</text>";
       } else {
         const [ox,oy] = polar(cx, cy, R+4, mid), [tx,ty] = polar(cx, cy, R+26, mid);
         const anchor = tx >= cx ? "start" : "end";
@@ -747,8 +773,16 @@ function renderTxns(){
   $("txCount").textContent = list.length + " transaction" + (list.length===1?"":"s") + " in view · showing " + show.length;
   $("txMore").hidden = list.length <= state.txShown;
   $("txResetEdits").hidden = !Object.keys(edits).length;
+  $("txExportEdits").hidden = !Object.keys(edits).length;
+  $("txList").classList.toggle("compact", state.txCompact);
+  $("txCompact").setAttribute("aria-pressed", state.txCompact ? "true" : "false");
   $("txList").querySelectorAll(".txrow").forEach(row => {
     const id = row.dataset.id;
+    row.addEventListener("click", ev => {
+      if (!state.txCompact) return;
+      if (ev.target.closest(".ctl")) return;
+      row.classList.toggle("expanded");
+    });
     row.querySelector(".catsel").addEventListener("change", ev => setEdit(id, {c: ev.target.value}));
     const ctl = row.querySelector(".spreadctl");
     row.querySelector(".spreadbtn").addEventListener("click", () => { ctl.hidden = !ctl.hidden; });
@@ -759,11 +793,33 @@ function renderTxns(){
     row.querySelector(".clearSpread").addEventListener("click", () => setEdit(id, {ss: null, se: null}));
   });
 }
+function downloadFile(name, content, type){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], {type}));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 function downloadCsv(name, rows){
   const csv = rows.map(r => r.map(v => { const s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }).join(",")).join("\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
-  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  downloadFile(name, csv, "text/csv");
+}
+/* Export-edits bridge: every browser-local change, with the original values,
+   in a file that can be applied back in the Muse dashboard (the record). */
+function exportEdits(){
+  const byId = new Map(TXNS.map(t => [t.id, t]));
+  const changes = [];
+  for (const [id, e] of Object.entries(edits)){
+    const orig = byId.get(id); if (!orig) continue;
+    const eff = Object.assign({}, orig, { c: e.c || orig.c, ss: ("ss" in e ? e.ss : orig.ss), se: ("se" in e ? e.se : orig.se) });
+    changes.push({
+      plaidId: id, date: orig.d, payee: orig.p, description: orig.n, amount: orig.a,
+      originalCategory: orig.c, newCategory: eff.c,
+      originalSpreadStart: orig.ss || null, originalSpreadEnd: orig.se || null,
+      newSpreadStart: eff.ss || null, newSpreadEnd: eff.se || null
+    });
+  }
+  changes.sort((a,b) => a.date.localeCompare(b.date));
+  const payload = { source: "spyponddockremoval.com/airbnb-accounting-dashboard.html", dataAsOf: SNAP.dataAsOf, exportedAt: new Date().toISOString(), editCount: changes.length, changes };
+  downloadFile("212-pleasant-page-edits.json", JSON.stringify(payload, null, 2), "application/json");
 }
 function txCsv(){
   const rows = [["Date","Payee","Description","Category","Sub Category","Amount","Spread start","Spread end"]];
@@ -923,7 +979,18 @@ $("pieLevel").addEventListener("change", e => { state.pieLevel = e.target.value;
 $("txSearch").addEventListener("input", e => { state.txSearch = e.target.value; state.txShown = 100; renderTxns(); });
 $("txMore").addEventListener("click", () => { state.txShown += 200; renderTxns(); });
 $("txCsv").addEventListener("click", txCsv);
+$("txExportEdits").addEventListener("click", exportEdits);
+$("txCompact").addEventListener("click", () => { state.txCompact = !state.txCompact; renderTxns(); });
 $("txResetEdits").addEventListener("click", () => { edits = {}; saveEdits(); renderAll(); });
+/* tab-bar scroll hint: show the › only while more tabs sit off-screen to the right */
+function syncTabHint(){
+  const bar = $("tabBar"), hint = $("tabScrollHint");
+  if (!bar || !hint) return;
+  hint.hidden = !(bar.scrollWidth > bar.clientWidth + 4 && bar.scrollLeft < bar.scrollWidth - bar.clientWidth - 4);
+}
+$("tabBar").addEventListener("scroll", syncTabHint, {passive: true});
+window.addEventListener("resize", syncTabHint);
+$("tabScrollHint").addEventListener("click", () => { $("tabBar").scrollBy({left: 180, behavior: "smooth"}); });
 
 function renderAll(){
   if (!SNAP) return;
@@ -939,7 +1006,7 @@ function renderAll(){
 fetch("airbnb-accounting-data.json").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
   .then(snap => {
     SNAP = snap; TXNS = snap.transactions;
-    renderStamp(); renderMortgage(); renderAll();
+    renderStamp(); renderMortgage(); renderAll(); syncTabHint();
   })
   .catch(err => {
     $("stamp").innerHTML = "";
