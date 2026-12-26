@@ -217,7 +217,7 @@
 
     <div class="panel">
       <div class="panelhead">
-        <div><h2>Month by month</h2><p class="sub">Expenses as stacked bars, income as the green line. Tap a month for its breakdown.</p></div>
+        <div><h2>Month by month</h2></div>
         <label style="font-size:12px;color:var(--dim)">Stack by
           <select id="chartLevel" aria-label="Chart grouping level">
             <option value="cat">Categories</option>
@@ -231,7 +231,7 @@
 
     <div class="panel">
       <div class="panelhead">
-        <div><h2>Expense breakdown</h2><p class="sub">Where the money went in the selected period. Tap legend items to show or hide them.</p></div>
+        <div><h2>Expense breakdown</h2></div>
         <label style="font-size:12px;color:var(--dim)">Break down by
           <select id="pieLevel" aria-label="Pie grouping level">
             <option value="cat">Categories</option>
@@ -244,7 +244,7 @@
 
     <div class="panel">
       <div class="panelhead">
-        <div><h2>P&amp;L</h2><p class="sub">Categories open into Sub Categories. Month cells are shaded from the row's lightest to heaviest month.</p></div>
+        <div><h2>P&amp;L</h2></div>
       </div>
       <div class="plscroll" id="plWrap"></div>
     </div>
@@ -264,7 +264,7 @@
     <div class="txlist" id="txList"></div>
     <p class="shownct" id="txCount"></p>
     <div style="text-align:center;margin-top:10px"><button class="btn ghost" id="txMore" hidden>Show more</button></div>
-    <p class="note" style="margin-top:14px">You can re-file a charge or spread it across months right here — changes are saved in this browser only and update every view on this page. The Muse dashboard remains the record; edits made here don't sync back automatically. Use <b>Export my edits</b> (appears once you've made an edit) to download them as a file you can hand back so they can be applied in the Muse dashboard.</p>
+    <p class="note" style="margin-top:14px">Edits are saved in this browser only — the Muse dashboard is the record.</p>
   </section>
 
   <!-- ============ INSIGHTS ============ -->
@@ -278,7 +278,7 @@
     <div class="pillrow" role="group" aria-label="Tax year" id="taxYearRow"></div>
     <div class="panel">
       <div class="panelhead">
-        <div><h2>Schedule E worksheet</h2><p class="sub">Rental income and expenses grouped the way they land on IRS Schedule E. A worksheet for your preparer — not a filed return.</p></div>
+        <div><h2>Schedule E worksheet</h2><p class="sub">Worksheet only — not a filed return.</p></div>
         <button class="btn ghost" id="taxCsv">Export CSV</button>
       </div>
       <div id="taxBody"></div>
@@ -978,7 +978,7 @@ function renderInsights(){
   /* category trends vs previous window */
   if (prevAgg){
     const cur = groupTotals(agg, "cat"), prv = groupTotals(prevAgg, "cat");
-    html += '<div class="panel"><h2>Category trends</h2><p class="sub">Selected period vs the ' + prevMonths.length + " month" + (prevMonths.length===1?"":"s") + ' before it (' + (prevMonths.length===1 ? monthLabel(prevMonths[0]) : monthLabel(prevMonths[0]) + " – " + monthLabel(prevMonths[prevMonths.length-1])) + ').</p><div class="tscroll"><table class="dt"><tr><th>Category</th><th class="num">This period</th><th class="num">Before</th><th class="num">Change</th></tr>';
+    html += '<div class="panel"><h2>Category trends</h2><p class="sub">vs ' + (prevMonths.length===1 ? monthLabel(prevMonths[0]) : monthLabel(prevMonths[0]) + " – " + monthLabel(prevMonths[prevMonths.length-1])) + '</p><div class="tscroll"><table class="dt"><tr><th>Category</th><th class="num">This period</th><th class="num">Before</th><th class="num">Change</th></tr>';
     for (const cat of CAT_ORDER){
       if (cat === "Excluded" || cat === "Needs review") continue;
       if (state.excludeCapex && cat === "CapEx") continue;
@@ -1028,10 +1028,10 @@ function renderTax(){
   for (const [label, v] of lines.slice(1)) html += "<tr><td>" + esc(label) + "</td><td class='num'>" + money(v, true) + "</td></tr>";
   html += '<tr class="tot"><td>Total operating expenses above</td><td class="num">' + money(opEx, true) + "</td></tr>";
   html += '<tr><td>Rents minus operating expenses</td><td class="num">' + money(agg.income - opEx, true) + "</td></tr>";
-  html += '<tr class="sub2"><td>Mortgage payments to Leader Bank (principal, interest &amp; escrow combined — the deductible figure is interest only, from Form 1098)</td><td class="num">' + money(mort, true) + "</td></tr>";
-  html += '<tr class="sub2"><td>Capital items (improvements &amp; furniture — capitalized / depreciated, not a current-year expense)</td><td class="num">' + money(capex, true) + "</td></tr>";
+  html += '<tr class="sub2"><td>Mortgage payments to Leader Bank (P&amp;I + escrow combined; deductible interest per Form 1098)</td><td class="num">' + money(mort, true) + "</td></tr>";
+  html += '<tr class="sub2"><td>Capital items (improvements &amp; furniture — capitalized, not expensed)</td><td class="num">' + money(capex, true) + "</td></tr>";
   html += '<tr class="tot"><td>Cash result after everything above</td><td class="num">' + money(agg.income - opEx - mort - capex, true) + "</td></tr></table></div>";
-  html += '<p class="note" style="margin-top:12px">Needs-review charges (' + money(agg.reviewTotal, true) + ' in ' + state.taxYear + ') and excluded transfers/personal items are not in these lines. Spread amounts are prorated across the months they cover, so a charge paid in one year can land partly in the next.</p>';
+  html += '<p class="note" style="margin-top:12px">Excludes needs-review charges (' + money(agg.reviewTotal, true) + ' in ' + state.taxYear + ') and transfers/personal items.</p>';
   $("taxBody").innerHTML = html;
   $("taxCsv").onclick = () => {
     const rows = [["Schedule E line", String(state.taxYear)]].concat(lines.map(l => [l[0], l[1].toFixed(2)]),
@@ -1058,11 +1058,11 @@ function renderMortgage(){
     '<p class="note">August was $4,130 plus a one-off $25.70 escrow overage payment.</p>' +
     '<div class="kv"><span>Sep 2026</span><b>$4,130</b></div>' +
     '<div class="kv"><span>Oct 2026</span><b>$9,230 — two payments</b></div>' +
-    '<p class="note">October looks doubled but isn\'t a duplicate charge: the regular $4,130 transfer landed Oct 20, and a past-due notice that morning (for the Oct 1 due date, $5,099.47) brought a second payment of $5,100 on Oct 21 at the new amount. Payments are due on the 1st; the recurring transfer lands around the 26th–28th, so most months run about three weeks behind the due date.</p>' +
+    '<p class="note">Not a duplicate: the regular $4,130 landed Oct 20, and a past-due notice for the Oct 1 due date brought a second payment of $5,100 on Oct 21.</p>' +
     '<div class="kv"><span>Nov – Dec 2026</span><b>$5,100 / month</b></div>' +
     '<div class="kv"><span>From Jan 1, 2027</span><b>$4,173.90 / month</b></div>' +
-    '<p class="note">Why it jumped: the prior hazard policy on 212 lapsed March 21, 2026 and Leader Bank force-placed insurance for Mar 21 – Oct 21, 2026, charging $2,637.77 to escrow. The replacement American Modern policy took effect Oct 21, 2026 and is paid directly now, so from January 2027 escrow collects property taxes only. Loan balance was about $492,522 as of Oct 20, 2026 (Leader Bank loan ending 0987).</p></div>';
-  if (oddPays.length) html += '<p class="note">Filed under Mortgage in the books but not a loan payment: ' + oddPays.map(t => money(t.a, true) + " on " + t.d + " — a wallpaper purchase paid through Leader Bank bill pay; it is included in the total above, as the books have it").join("; ") + ".</p>";
+    '<p class="note">The prior hazard policy lapsed Mar 21, 2026; Leader Bank force-placed insurance through Oct 21, 2026 ($2,637.77 to escrow). The American Modern policy is paid directly now, so from Jan 2027 escrow collects taxes only. Balance ≈ $492,522 at Oct 20, 2026 (loan ending 0987).</p></div>';
+  if (oddPays.length) html += '<p class="note">Not a loan payment (filed under Mortgage in the books): ' + oddPays.map(t => money(t.a, true) + " on " + t.d + " — wallpaper via Leader Bank bill pay, included in the total above").join("; ") + ".</p>";
   html += '<div class="panel"><h2>Every payment in the data</h2><div class="tscroll"><table class="dt"><tr><th>Date</th><th>Payee</th><th class="num">Amount</th></tr>' +
     pays.map(t => "<tr><td class='mono'>" + esc(t.d) + "</td><td>Leader Bank</td><td class='num'>" + money(t.a, true) + "</td></tr>").join("") +
     '<tr class="tot"><td colspan="2">Total</td><td class="num">' + money(total, true) + "</td></tr></table></div></div>";
