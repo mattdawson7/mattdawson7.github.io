@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Airbnb Accounting Dashboard — 212 Pleasant Street, Arlington</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#faf9f6; --surface:#ffffff; --surface2:#f3f1ea; --text:#1d2420; --dim:#5c665e;
+    --border:#e3e1d8; --navy:#17375e; --accent:#14532d; --green:#1d9e57; --red:#b3372a;
+    --chip:#eef2ee;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#10140f; --surface:#1a1f19; --surface2:#22281f; --text:#eef2ec; --dim:#9aa79c;
+      --border:#2c332a; --navy:#9db8dd; --accent:#7dc492; --green:#4cc07a; --red:#e07a6a;
+      --chip:#242b22;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,"SF Mono",monospace}
+  main{max-width:76rem;margin:0 auto;padding:24px 20px 64px}
+  h1{font-size:22px;margin:0;color:var(--navy);letter-spacing:-.01em}
+  .intro{font-size:14px;font-weight:500;color:var(--dim);margin:4px 0 0}
+  .stamp{font-size:12px;color:var(--dim);margin:6px 0 0}
+  .stamp b{color:var(--text);font-weight:600}
+  /* tabs */
+  .tabs{display:flex;gap:2px;border-bottom:2px solid var(--border);margin:22px 0 0;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .tab{appearance:none;border:0;background:none;color:var(--dim);font:inherit;font-size:14px;font-weight:600;
+    padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;white-space:nowrap}
+  .tab[aria-selected="true"]{color:var(--navy);border-bottom-color:var(--navy)}
+  .tab:focus-visible,.pill:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
+  section[hidden]{display:none}
+  /* pills */
+  .pillrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:16px 0 4px}
+  .pillrow .lbl{font-size:12px;font-weight:600;color:var(--dim);margin-right:2px}
+  .pill{appearance:none;border:1px solid var(--border);background:var(--surface);color:var(--dim);
+    border-radius:999px;padding:0 11px;font-size:12px;font-weight:500;line-height:1;cursor:pointer;
+    min-height:32px;font-family:inherit;transition:background-color .15s,color .15s,border-color .15s}
+  .pill[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+  @media (prefers-color-scheme: dark){ .pill[aria-pressed="true"]{color:#10140f} }
+  .pill .cnt{opacity:.75;font-weight:400;margin-left:4px}
+  .pill.warn[aria-pressed="true"]{background:var(--red);border-color:var(--red)}
+  /* headline cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+  @media (max-width:640px){ .cards{grid-template-columns:1fr 1fr} .cards .card.net{grid-column:1/-1} }
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+  .card .k{font-size:12px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+  .card .v{font-size:28px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+  .card .v.pos{color:var(--green)} .card .v.neg{color:var(--red)}
+  .card .per{font-size:11px;color:var(--dim);margin-top:2px}
+  .card.wide{grid-column:1/-1}
+  .reviewline{margin-top:10px;font-size:13px;color:var(--red)}
+  .reviewline button{color:var(--red);font:inherit;font-weight:600;background:none;border:0;text-decoration:underline;cursor:pointer;padding:0}
+  /* panels */
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;margin-top:16px}
+  .panel h2{font-size:16px;font-weight:600;margin:0;color:var(--navy)}
+  .panel .sub{font-size:12px;color:var(--dim);margin:3px 0 0}
+  .panelhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+  .panelhead select{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)}
+  .chartwrap{margin-top:10px}
+  svg text{font-family:"IBM Plex Sans",system-ui,sans-serif}
+  .legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .lchip{appearance:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);
+    background:var(--surface);color:var(--text);border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+  .lchip .dot{width:9px;height:9px;border-radius:99px;flex:none}
+  .lchip.off{opacity:.45} .lchip.off .nm{text-decoration:line-through}
+  .lchip .pc{color:var(--dim)}
+  /* month panel */
+  .monthpanel{border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+  .monthpanel h3{font-size:14px;margin:0 0 2px}
+  .mpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 20px;margin-top:8px;font-size:13px}
+  .mpgrid .row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted var(--border);padding:3px 0}
+  .mpgrid .row b{font-variant-numeric:tabular-nums;font-weight:600}
+  .mpgroup{margin-top:10px}
+  .mpgroup>button{appearance:none;background:none;border:0;font:inherit;font-size:13px;font-weight:600;cursor:pointer;
+    color:var(--text);padding:4px 0;display:flex;gap:6px;align-items:center;width:100%;text-align:left}
+  .mpgroup .txns{font-size:12.5px;margin:2px 0 6px 18px}
+  .mpgroup .txns .row{display:flex;justify-content:space-between;gap:10px;padding:2px 0;border-bottom:1px dotted var(--border)}
+  .linkbtn{appearance:none;background:none;border:0;color:var(--navy);font:inherit;font-size:13px;font-weight:600;
+    text-decoration:underline;cursor:pointer;padding:0}
+  /* P&L */
+  .plscroll{overflow-x:auto;margin-top:10px;border:1px solid var(--border);border-radius:8px}
+  table.pl{border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:100%}
+  table.pl th,table.pl td{padding:6px 9px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;border-bottom:1px solid var(--border)}
+  table.pl th{background:var(--surface2);font-weight:600;color:var(--dim);position:sticky;top:0}
+  table.pl td:first-child,table.pl th:first-child{text-align:left;position:sticky;left:0;background:var(--surface);z-index:1;min-width:170px}
+  table.pl th:first-child{background:var(--surface2);z-index:2}
+  table.pl tr.cat td{font-weight:600}
+  table.pl tr.sub td:first-child{padding-left:26px;font-weight:400;color:var(--dim)}
+  table.pl td.avg{font-style:italic}
+  .twisty{cursor:pointer;user-select:none;display:inline-block;width:16px;color:var(--dim)}
+  /* transactions */
+  .txbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+  .txbar input[type="search"]{flex:1;min-width:180px;font:inherit;font-size:14px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)}
+  .btn{appearance:none;border:1px solid var(--navy);background:var(--navy);color:#fff;border-radius:8px;
+    padding:9px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  @media (prefers-color-scheme: dark){ .btn{color:#10140f;background:var(--accent);border-color:var(--accent)} }
+  .btn.ghost{background:var(--surface);color:var(--navy);border-color:var(--border)}
+  @media (prefers-color-scheme: dark){ .btn.ghost{color:var(--text)} }
+  .txlist{margin-top:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);overflow:hidden}
+  .txrow{display:grid;grid-template-columns:86px 1fr auto;gap:4px 12px;padding:9px 14px;border-bottom:1px solid var(--border);align-items:start}
+  .txrow:last-child{border-bottom:0}
+  .txrow .dt{font-size:12px;color:var(--dim);padding-top:2px;white-space:nowrap}
+  .txrow .py{font-size:13.5px;font-weight:500;min-width:0}
+  .txrow .fn{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
+  .txrow .am{font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .txrow .am.in{color:var(--green)}
+  .txrow .ctl{grid-column:2/4;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:2px}
+  .txrow select{font:inherit;font-size:12px;padding:5px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);max-width:230px}
+  .txrow input[type="date"]{font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)}
+  .txrow .mini{appearance:none;border:1px solid var(--border);background:var(--surface2);color:var(--dim);border-radius:6px;
+    font:inherit;font-size:11.5px;padding:5px 8px;cursor:pointer}
+  .txrow .note{font-size:11px;color:var(--dim)}
+  .txrow .edited{font-size:11px;color:var(--navy);font-weight:600}
+  @media (max-width:640px){
+    .txrow{grid-template-columns:1fr auto}
+    .txrow .dt{grid-column:1/3;order:3}
+    .txrow .ctl{grid-column:1/3}
+    .txrow .fn{max-width:100%}
+  }
+  .shownct{font-size:12px;color:var(--dim);margin-top:8px}
+  /* generic tables */
+  table.dt{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:10px}
+  table.dt th,table.dt td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  table.dt th{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+  table.dt td.num,table.dt th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  table.dt tr.tot td{font-weight:700;border-top:2px solid var(--text);border-bottom:0}
+  table.dt tr.sub2 td{color:var(--dim);font-size:12.5px}
+  .note{font-size:12.5px;color:var(--dim);line-height:1.55}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:820px){ .grid2{grid-template-columns:1fr} }
+  .kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dotted var(--border);font-size:13.5px}
+  .kv b{font-variant-numeric:tabular-nums}
+  .hbar{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:3px 0}
+  .hbar .lab{width:11rem;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hbar .tr{flex:1;height:11px;background:var(--chip);border-radius:4px;position:relative;min-width:40px}
+  .hbar .fl{position:absolute;top:0;bottom:0;left:0;border-radius:4px}
+  .hbar .vl{width:6.2rem;flex:none;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+  @media (max-width:640px){ .hbar .lab{width:8rem} }
+  footer{margin-top:36px;border-top:1px solid var(--border);padding-top:14px}
+  footer .note{max-width:44rem}
+  footer ul{list-style:none;margin:8px 0 0;padding:0}
+  footer li a{display:inline-block;padding:4px 0;font-size:12.5px;color:var(--dim);text-decoration:underline dotted;text-underline-offset:2px}
+  .err{border:1px solid var(--red);color:var(--red);border-radius:8px;padding:14px;margin-top:20px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Airbnb Accounting Dashboard</h1>
+  <p class="intro">212 Pleasant Street, Arlington — the Guest Cottage books, from the property's bank account.</p>
+  <p class="stamp" id="stamp">Loading the books…</p>
+
+  <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+    <button class="tab" role="tab" id="tabbtn-overview" aria-selected="true" data-tab="overview">Overview</button>
+    <button class="tab" role="tab" id="tabbtn-transactions" aria-selected="false" data-tab="transactions">Transactions</button>
+    <button class="tab" role="tab" id="tabbtn-insights" aria-selected="false" data-tab="insights">Insights</button>
+    <button class="tab" role="tab" id="tabbtn-tax" aria-selected="false" data-tab="tax">Tax prep</button>
+    <button class="tab" role="tab" id="tabbtn-mortgage" aria-selected="false" data-tab="mortgage">Mortgage</button>
+  </nav>
+
+  <!-- ============ OVERVIEW ============ -->
+  <section id="tab-overview" role="tabpanel" aria-labelledby="tabbtn-overview">
+    <div class="pillrow" role="group" aria-label="Period" id="periodRow"></div>
+    <div class="cards" id="headline"></div>
+    <p class="reviewline" id="reviewLine" hidden></p>
+
+    <div class="panel">
+      <div class="panelhead">
+        <div><h2>Month by month</h2><p class="sub">Expenses as stacked bars, income as the green line. Tap a month for its breakdown.</p></div>
+        <label style="font-size:12px;color:var(--dim)">Stack by
+          <select id="chartLevel" aria-label="Chart grouping level">
+            <option value="cat">Categories</option>
+            <option value="sub">Sub Categories</option>
+          </select></label>
+      </div>
+      <div class="chartwrap" id="barChart"></div>
+      <div class="legend" id="barLegend"></div>
+      <div class="monthpanel" id="monthPanel" hidden></div>
+    </div>
+
+    <div class="panel">
+      <div class="panelhead">
+        <div><h2>Expense breakdown</h2><p class="sub">Where the money went in the selected period. Tap legend items to show or hide them.</p></div>
+        <label style="font-size:12px;color:var(--dim)">Break down by
+          <select id="pieLevel" aria-label="Pie grouping level">
+            <option value="cat">Categories</option>
+            <option value="sub">Sub Categories</option>
+          </select></label>
+      </div>
+      <div class="chartwrap" id="pieChart"></div>
+      <div class="legend" id="pieLegend"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panelhead">
+        <div><h2>P&amp;L</h2><p class="sub">Categories open into Sub Categories. Month cells are shaded from the row's lightest to heaviest month.</p></div>
+      </div>
+      <div class="plscroll" id="plWrap"></div>
+    </div>
+  </section>
+
+  <!-- ============ TRANSACTIONS ============ -->
+  <section id="tab-transactions" role="tabpanel" aria-labelledby="tabbtn-transactions" hidden>
+    <div class="pillrow" role="group" aria-label="Transaction category filter" id="txFilterRow"></div>
+    <div class="txbar">
+      <input type="search" id="txSearch" placeholder="Search payee or description…" aria-label="Search transactions" />
+      <button class="btn ghost" id="txCsv">Export CSV</button>
+      <button class="btn ghost" id="txResetEdits" hidden>Reset page edits</button>
+    </div>
+    <p class="shownct" id="txMonthNote" hidden></p>
+    <div class="txlist" id="txList"></div>
+    <p class="shownct" id="txCount"></p>
+    <div style="text-align:center;margin-top:10px"><button class="btn ghost" id="txMore" hidden>Show more</button></div>
+    <p class="note" style="margin-top:14px">You can re-file a charge or spread it across months right here — changes are saved in this browser only and update every view on this page. The Muse dashboard remains the record; edits made here don't sync back to it.</p>
+  </section>
+
+  <!-- ============ INSIGHTS ============ -->
+  <section id="tab-insights" role="tabpanel" aria-labelledby="tabbtn-insights" hidden>
+    <div id="insightsBody"></div>
+  </section>
+
+  <!-- ============ TAX PREP ============ -->
+  <section id="tab-tax" role="tabpanel" aria-labelledby="tabbtn-tax" hidden>
+    <div class="pillrow" role="group" aria-label="Tax year" id="taxYearRow"></div>
+    <div class="panel">
+      <div class="panelhead">
+        <div><h2>Schedule E worksheet</h2><p class="sub">Rental income and expenses grouped the way they land on IRS Schedule E. A worksheet for your preparer — not a filed return.</p></div>
+        <button class="btn ghost" id="taxCsv">Export CSV</button>
+      </div>
+      <div id="taxBody"></div>
+    </div>
+  </section>
+
+  <!-- ============ MORTGAGE ============ -->
+  <section id="tab-mortgage" role="tabpanel" aria-labelledby="tabbtn-mortgage" hidden>
+    <div id="mortgageBody"></div>
+  </section>
+
+  <footer>
+    <p class="note">Figures come from the property's Bank of America account (…4537), synced from Airbnb payouts and classified in the Muse Airbnb Accounting Dashboard. This page is a snapshot — <span id="footStamp"></span> — and refreshes when the site is updated. Whole dollars in summaries; cents in the transaction list and exports.</p>
+    <ul>
+      <li><a href="index.html">← Spy Pond Dock Removal — home</a></li>
+      <li><a href="airbnb-pricing-dashboard.html">Airbnb Pricing Dashboard</a></li>
+      <li><a href="economic-indicators.html">Economic Indicators Dashboard</a></li>
+      <li><a href="real-estate-investment.html">Real Estate Investment Dashboard</a></li>
+    </ul>
+  </footer>
+</main>
+<script>
+"use strict";
+
+/* ================= category model ================= */
+const SUBS = {
+  airbnb_income:      {cat:"Income",       label:"Airbnb payouts",            color:"#1d9e57"},
+  other_rental_income:{cat:"Income",       label:"Other rental income",       color:"#57b87a"},
+  other_income:       {cat:"Income",       label:"Other income",              color:"#8fd0a5"},
+  mortgage:           {cat:"Mortgage",     label:"Mortgage",                  color:"#5b4a8a"},
+  property_tax:       {cat:"Property tax", label:"Property tax",              color:"#9b7ed9"},
+  utilities_electric: {cat:"Utilities",    label:"Electric",                  color:"#2563eb"},
+  utilities_gas:      {cat:"Utilities",    label:"Gas",                       color:"#4f83e3"},
+  utilities_water_sewer:{cat:"Utilities",  label:"Water & sewer",             color:"#79a6ec"},
+  utilities_internet: {cat:"Utilities",    label:"Internet & phone",          color:"#a9c3f2"},
+  utilities_other:    {cat:"Utilities",    label:"Other utilities",           color:"#c9d9f7"},
+  opex_cleaning:      {cat:"OpEx",         label:"Cleaning",                  color:"#c2410c"},
+  opex_pest:          {cat:"OpEx",         label:"Pest control",              color:"#92400e"},
+  opex_supplies:      {cat:"OpEx",         label:"Supplies",                  color:"#d97706"},
+  opex_gifts:         {cat:"OpEx",         label:"Guest gifts",               color:"#ea9c6c"},
+  opex_maintenance:   {cat:"OpEx",         label:"Maintenance & repairs",     color:"#e07f45"},
+  opex_insurance:     {cat:"OpEx",         label:"Insurance",                 color:"#b45309"},
+  opex_fees:          {cat:"OpEx",         label:"Fees",                      color:"#78350f"},
+  opex_other:         {cat:"OpEx",         label:"Other OpEx",                color:"#a16207"},
+  capex_improvements: {cat:"CapEx",        label:"Improvements & renovations",color:"#0f766e"},
+  capex_furniture:    {cat:"CapEx",        label:"Furniture & fixtures",      color:"#2ea89c"},
+  unclassified:       {cat:"Needs review", label:"Needs review",              color:"#9ca3af"},
+  personal:           {cat:"Excluded",     label:"Personal / not 212",        color:"#9ca3af"},
+  transfer:           {cat:"Excluded",     label:"Transfer (own accounts)",   color:"#c3c9c2"},
+};
+const CAT_COLORS = {"Income":"#1d9e57","Mortgage":"#5b4a8a","Property tax":"#9b7ed9","Utilities":"#2563eb","OpEx":"#c2410c","CapEx":"#0f766e","Needs review":"#9ca3af","Excluded":"#9ca3af"};
+const CAT_ORDER = ["Income","Mortgage","Property tax","Utilities","OpEx","CapEx","Needs review","Excluded"];
+const EXPENSE_CATS = ["Mortgage","Property tax","Utilities","OpEx","CapEx"];
+const subInfo = k => SUBS[k] || SUBS.unclassified;
+const isIncomeKey = k => subInfo(k).cat === "Income";
+const isExcludedKey = k => subInfo(k).cat === "Excluded";
+/* value of a transaction from the property's point of view: income +, expenses + (as a cost magnitude) */
+const signedVal = t => isIncomeKey(t.c) ? -t.a : t.a;
+
+/* ================= state ================= */
+const LS_KEY = "acct212-edits-v1";
+let edits = {};
+try { edits = JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch(e){ edits = {}; }
+const state = {
+  period: "ytd",
+  excludeCapex: false,
+  chartLevel: "cat", pieLevel: "cat",
+  chartHidden: new Set(), pieHidden: new Set(),
+  selMonth: null, selGroup: null,
+  plMonths: true, plOpen: new Set(),
+  txFilter: "All", txSearch: "", txMonth: null, txShown: 100,
+  taxYear: 2026,
+  tab: "overview",
+};
+let SNAP = null, TXNS = [];
+
+/* ================= date / money helpers ================= */
+const DAY = 86400000;
+const dparse = s => { const [y,m,d] = s.split("-").map(Number); return new Date(Date.UTC(y, m-1, d)); };
+const monthOf = s => s.slice(0,7);
+const monthAdd = (ym, n) => { let [y,m] = ym.split("-").map(Number); m += n; while(m<1){m+=12;y--;} while(m>12){m-=12;y++;} return y + "-" + String(m).padStart(2,"0"); };
+const monthRange = (a,b) => { const out=[]; let cur=a; while(cur<=b){ out.push(cur); cur=monthAdd(cur,1);} return out; };
+const MON_S = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const monthLabel = ym => { const [y,m] = ym.split("-").map(Number); return MON_S[m-1] + " " + y; };
+const monthShort = ym => { const [y,m] = ym.split("-").map(Number); return MON_S[m-1][0] + "'" + String(y).slice(2); };
+const money = (v, cents=false) => {
+  const neg = v < 0; const a = Math.abs(v);
+  const s = cents ? a.toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2})
+                  : Math.round(a).toLocaleString("en-US");
+  return (neg ? "−$" : "$") + s;
+};
+const moneyK = v => { if (Math.abs(v) < 1000) return "$" + Math.round(v); const k = v/1000; return "$" + (Math.abs(k) < 10 ? k.toFixed(1).replace(/\.0$/,"") : Math.round(k)) + "k"; };
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ================= effective transactions (snapshot + page edits) ================= */
+function effTxns(){
+  return TXNS.map(t => {
+    const e = edits[t.id];
+    if (!e) return t;
+    return Object.assign({}, t, { c: e.c || t.c, ss: ("ss" in e ? e.ss : t.ss), se: ("se" in e ? e.se : t.se), edited: true });
+  });
+}
+/* split one transaction's value across months (spread ranges prorate by days) */
+function monthShares(t){
+  const v = signedVal(t);
+  if (t.ss && t.se && t.se >= t.ss){
+    const start = dparse(t.ss), end = dparse(t.se);
+    const totalDays = Math.round((end - start)/DAY) + 1;
+    const per = {};
+    let cur = new Date(start);
+    while (cur <= end){
+      const ym = cur.getUTCFullYear() + "-" + String(cur.getUTCMonth()+1).padStart(2,"0");
+      per[ym] = (per[ym]||0) + 1;
+      cur = new Date(cur.getTime() + DAY);
+    }
+    const months = Object.keys(per).sort();
+    let assigned = 0; const out = [];
+    months.forEach((ym, i) => {
+      let amt;
+      if (i === months.length-1){ amt = Math.round((v - assigned)*100)/100; }
+      else { amt = Math.round(v * per[ym] / totalDays * 100)/100; assigned += amt; }
+      out.push({month: ym, amount: amt});
+    });
+    return out;
+  }
+  return [{month: monthOf(t.ed || t.d), amount: v}];
+}
+
+/* ================= periods ================= */
+function nowParts(){ const n = new Date(); return { y: n.getFullYear(), m: n.getMonth()+1 }; }
+function periodMonths(key){
+  const {y, m} = nowParts();
+  const cur = y + "-" + String(m).padStart(2,"0");
+  const first = monthOf(SNAP.transactions[SNAP.transactions.length-1].d);
+  switch(key){
+    case "this": return [cur];
+    case "last": return [monthAdd(cur,-1)];
+    case "ytd": return monthRange(y + "-01", cur);
+    case "lastyr": return monthRange((y-1) + "-01", (y-1) + "-12");
+    default: return monthRange(first, cur);
+  }
+}
+const PERIODS = [["this","This month"],["last","Last month"],["ytd","Year to date"],["lastyr","Last year"],["all","All time"]];
+function periodDivisor(months){
+  const first = monthOf(SNAP.transactions[SNAP.transactions.length-1].d);
+  const {y, m} = nowParts(); const cur = y + "-" + String(m).padStart(2,"0");
+  return months.filter(x => x >= first && x <= cur).length || months.length;
+}
+
+/* ================= aggregation ================= */
+/* returns {income, expenses, net, byKey: Map subKey->{total,count}, monthly: Map month->{income, exp, byKey}} */
+function aggregate(months, opts){
+  const exclCapex = opts && opts.exclCapex;
+  const mset = new Set(months);
+  const byKey = new Map(); const monthly = new Map();
+  months.forEach(mo => monthly.set(mo, {income:0, exp:0, byKey:new Map()}));
+  let income = 0, expenses = 0, reviewCount = 0, reviewTotal = 0;
+  for (const t of effTxns()){
+    const cat = subInfo(t.c).cat;
+    if (cat === "Excluded") continue;
+    for (const sh of monthShares(t)){
+      if (!mset.has(sh.month)) continue;
+      const mm = monthly.get(sh.month);
+      const rec = byKey.get(t.c) || {total:0, count:0};
+      if (cat === "Income"){
+        income += sh.amount; mm.income += sh.amount;
+        rec.total += sh.amount; rec.count += 1;
+      } else if (cat === "Needs review"){
+        reviewTotal += sh.amount; if (sh.month) reviewCount += 0; /* count txns below */
+        rec.total += sh.amount; rec.count += 1;
+      } else {
+        if (exclCapex && cat === "CapEx") continue;
+        expenses += sh.amount; mm.exp += sh.amount;
+        rec.total += sh.amount; rec.count += 1;
+      }
+      const mr = mm.byKey.get(t.c) || {total:0, count:0};
+      mr.total += sh.amount; mr.count += 1; mm.byKey.set(t.c, mr);
+      byKey.set(t.c, rec);
+    }
+    if (cat === "Needs review" && monthShares(t).some(s => mset.has(s.month))) reviewCount += 1;
+  }
+  return {income, expenses, net: income - expenses, byKey, monthly, reviewCount, reviewTotal};
+}
+function groupTotals(agg, level){
+  /* level 'cat' → per Category; 'sub' → per sub key. Expenses only unless income asked. */
+  const out = new Map();
+  for (const [k, r] of agg.byKey){
+    const gk = level === "cat" ? subInfo(k).cat : k;
+    const o = out.get(gk) || {total:0, count:0};
+    o.total += r.total; o.count += r.count; out.set(gk, o);
+  }
+  return out;
+}
+const keyLabel = (gk, level) => level === "cat" ? gk : subInfo(gk).label;
+const keyColor = (gk, level) => level === "cat" ? CAT_COLORS[gk] : subInfo(gk).color;
+function levelKeys(level){
+  if (level === "cat") return CAT_ORDER.slice();
+  return Object.keys(SUBS);
+}
+function sortedLevelTotals(agg, level, catsWanted){
+  const gt = groupTotals(agg, level);
+  const rows = [];
+  for (const gk of levelKeys(level)){
+    const cat = level === "cat" ? gk : subInfo(gk).cat;
+    if (catsWanted && !catsWanted.includes(cat)) continue;
+    const r = gt.get(gk);
+    if (r && Math.abs(r.total) > 0.004) rows.push({gk, total: r.total, count: r.count});
+  }
+  rows.sort((a,b) => b.total - a.total);
+  return rows;
+}
+
+/* ================= rendering: chrome ================= */
+const $ = id => document.getElementById(id);
+function renderStamp(){
+  $("stamp").innerHTML = "Account " + esc(SNAP.accountName) + " · Balance <b>" + money(SNAP.balance, true) + "</b> · Data as of <b>" + esc(SNAP.dataAsOf) + "</b>";
+  $("footStamp").textContent = "data as of " + SNAP.dataAsOf;
+}
+function renderPeriodRow(){
+  const row = $("periodRow");
+  row.innerHTML = PERIODS.map(([k,l]) =>
+    '<button class="pill" data-period="' + k + '" aria-pressed="' + (state.period===k) + '">' + l + '</button>').join("") +
+    '<span style="flex:1"></span>' +
+    '<button class="pill" id="exclCapex" aria-pressed="' + state.excludeCapex + '">Exclude CapEx</button>';
+  row.querySelectorAll("[data-period]").forEach(b => b.addEventListener("click", () => {
+    state.period = b.dataset.period; state.selMonth = null; renderAll();
+  }));
+  $("exclCapex").addEventListener("click", () => { state.excludeCapex = !state.excludeCapex; renderAll(); });
+}
+
+/* ================= rendering: headline ================= */
+function renderHeadline(agg, months){
+  const div = periodDivisor(months);
+  const per = v => "≈ " + money(v/div) + "/mo";
+  $("headline").innerHTML =
+    '<div class="card"><div class="k">Income</div><div class="v pos">' + money(agg.income) + '</div><div class="per">' + per(agg.income) + '</div></div>' +
+    '<div class="card"><div class="k">Expenses' + (state.excludeCapex ? " (excl. CapEx)" : "") + '</div><div class="v">' + money(agg.expenses) + '</div><div class="per">' + per(agg.expenses) + '</div></div>' +
+    '<div class="card net"><div class="k">Net</div><div class="v ' + (agg.net>=0?"pos":"neg") + '">' + money(agg.net) + '</div><div class="per">' + per(agg.net) + '</div></div>';
+  const rl = $("reviewLine");
+  if (agg.reviewCount > 0){
+    rl.hidden = false;
+    rl.innerHTML = agg.reviewCount + " charge" + (agg.reviewCount===1?"":"s") + " (" + money(agg.reviewTotal) + ") still need" + (agg.reviewCount===1?"s":"") + " review in this period — not counted in the totals above. " +
+      '<button id="reviewJump">Review them</button>';
+    $("reviewJump").addEventListener("click", () => { state.txFilter = "Needs review"; state.txMonth = null; state.txShown = 100; switchTab("transactions"); });
+  } else rl.hidden = true;
+}
+
+/* ================= rendering: bar chart ================= */
+function renderBarChart(agg, months){
+  const level = state.chartLevel, hidden = state.chartHidden;
+  const rows = sortedLevelTotals(agg, level, EXPENSE_CATS).filter(r => r.total > 0);
+  const visRows = rows.filter(r => !hidden.has(r.gk));
+  /* per-month segments */
+  const series = months.map(mo => {
+    const mm = agg.monthly.get(mo);
+    const segs = [];
+    for (const r of visRows){
+      let v = 0;
+      for (const [k, mr] of mm.byKey){ if ((level==="cat" ? subInfo(k).cat : k) === r.gk) v += mr.total; }
+      if (v > 0) segs.push({gk: r.gk, v});
+    }
+    return {mo, segs, total: mm.exp, income: mm.income, posTotal: segs.reduce((s,x)=>s+x.v,0)};
+  });
+  const rawMax = Math.max(1, ...series.map(s => Math.max(s.posTotal, s.income)));
+  /* round the axis up to a clean step (1 / 2 / 2.5 / 5 × 10^n) so ticks land on round numbers */
+  const pow10 = Math.pow(10, Math.floor(Math.log10(rawMax / 4)));
+  const norm = (rawMax / 4) / pow10;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * pow10;
+  const maxV = step * 4;
+  const W = 760, H = 268, padL = 46, padR = 8, padT = 20, padB = 26;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const ticks = 4; let svg = "";
+  for (let i = 0; i <= ticks; i++){
+    const v = step * i, y = padT + plotH - plotH * i / ticks;
+    svg += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W-padR) + '" y2="' + y + '" stroke="var(--border)" stroke-width="1"/>' +
+      '<text x="' + (padL-6) + '" y="' + (y+3) + '" font-size="10" fill="var(--dim)" text-anchor="end">' + moneyK(v) + '</text>';
+  }
+  const slot = plotW / series.length, bw = Math.min(44, slot * 0.62);
+  let pts = [];
+  series.forEach((s, i) => {
+    const cx = padL + slot * i + slot/2;
+    let y = padT + plotH;
+    for (const sg of s.segs){
+      const h = sg.v / maxV * plotH; y -= h;
+      svg += '<rect x="' + (cx-bw/2) + '" y="' + y + '" width="' + bw + '" height="' + h + '" fill="' + keyColor(sg.gk, level) + '"><title>' + esc(keyLabel(sg.gk, level)) + ": " + money(sg.v) + '</title></rect>';
+      if (h >= 15 && bw >= 26) svg += '<text x="' + cx + '" y="' + (y + h/2 + 3) + '" font-size="9.5" fill="#fff" text-anchor="middle">' + moneyK(sg.v) + '</text>';
+    }
+    if (s.posTotal > 0) svg += '<text x="' + cx + '" y="' + (y - 4) + '" font-size="9.5" font-weight="600" fill="var(--text)" text-anchor="middle">' + moneyK(s.total) + '</text>';
+    if (s.income > 0) pts.push([cx, padT + plotH - s.income/maxV*plotH, s.income]);
+    const angle = series.length > 14 ? ' transform="rotate(-38 ' + cx + ' ' + (H-16) + ')"' : "";
+    const anchor = series.length > 14 ? "end" : "middle";
+    svg += '<text x="' + cx + '" y="' + (H-14) + '" font-size="9.5" fill="var(--dim)" text-anchor="' + anchor + '"' + angle + '>' + monthShort(s.mo) + '</text>';
+    svg += '<rect class="monthhit" data-month="' + s.mo + '" x="' + (padL + slot*i) + '" y="' + padT + '" width="' + slot + '" height="' + plotH + '" fill="transparent" style="cursor:pointer"><title>' + monthLabel(s.mo) + " — tap for breakdown</title></rect>";
+    if (state.selMonth === s.mo) svg += '<rect x="' + (padL + slot*i + 1) + '" y="' + padT + '" width="' + (slot-2) + '" height="' + plotH + '" fill="none" stroke="var(--navy)" stroke-width="1.5" stroke-dasharray="4 3" pointer-events="none"/>';
+  });
+  if (pts.length){
+    svg += '<polyline points="' + pts.map(p => p[0] + "," + p[1]).join(" ") + '" fill="none" stroke="#1d9e57" stroke-width="2"/>';
+    pts.forEach(p => { svg += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.6" fill="#1d9e57"><title>Income ' + money(p[2]) + '</title></circle>'; });
+  }
+  $("barChart").innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Monthly expenses and income chart">' + svg + "</svg>";
+  $("barChart").querySelectorAll(".monthhit").forEach(r => r.addEventListener("click", () => {
+    state.selMonth = state.selMonth === r.dataset.month ? null : r.dataset.month; state.selGroup = null; renderAll();
+  }));
+  /* legend */
+  $("barLegend").innerHTML = rows.map(r =>
+    '<button class="lchip' + (hidden.has(r.gk) ? " off" : "") + '" data-gk="' + esc(r.gk) + '"><span class="dot" style="background:' + keyColor(r.gk, level) + '"></span><span class="nm">' + esc(keyLabel(r.gk, level)) + '</span></button>').join("") +
+    '<span class="lchip" style="cursor:default"><span class="dot" style="background:#1d9e57"></span><span class="nm">Income (line)</span></span>';
+  $("barLegend").querySelectorAll("[data-gk]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.gk; hidden.has(k) ? hidden.delete(k) : hidden.add(k); renderAll();
+  }));
+  renderMonthPanel(agg, months);
+}
+function renderMonthPanel(agg, months){
+  const mp = $("monthPanel");
+  if (!state.selMonth || !months.includes(state.selMonth)){ mp.hidden = true; return; }
+  const mo = state.selMonth, mm = agg.monthly.get(mo);
+  const groups = new Map();
+  for (const [k, r] of mm.byKey){
+    const cat = subInfo(k).cat; if (cat === "Excluded") continue;
+    if (!groups.has(cat)) groups.set(cat, []);
+    groups.get(cat).push({k, total: r.total, count: r.count});
+  }
+  let html = "<h3>" + monthLabel(mo) + '</h3><div class="mpgrid">' +
+    '<div class="row"><span>Income</span><b>' + money(mm.income) + '</b></div>' +
+    '<div class="row"><span>Expenses</span><b>' + money(mm.exp) + '</b></div>' +
+    '<div class="row"><span>Net</span><b>' + money(mm.income - mm.exp) + '</b></div></div>';
+  for (const cat of CAT_ORDER){
+    const items = groups.get(cat); if (!items) continue;
+    items.sort((a,b) => b.total - a.total);
+    const tot = items.reduce((s,x) => s + x.total, 0);
+    const open = state.selGroup === cat;
+    html += '<div class="mpgroup"><button data-grp="' + esc(cat) + '" aria-expanded="' + open + '">' + (open ? "▾" : "▸") + " " + esc(cat) + " — " + money(tot) + "</button>";
+    if (open){
+      html += '<div class="txns">' + items.map(x =>
+        '<div class="row"><span>' + esc(subInfo(x.k).label) + " (" + x.count + ')</span><span>' + money(x.total, true) + "</span></div>").join("") + "</div>";
+    }
+    html += "</div>";
+  }
+  html += '<p style="margin-top:10px"><button class="linkbtn" id="mpAll">See all ' + monthLabel(mo) + " transactions →</button></p>";
+  mp.innerHTML = html; mp.hidden = false;
+  mp.querySelectorAll("[data-grp]").forEach(b => b.addEventListener("click", () => {
+    state.selGroup = state.selGroup === b.dataset.grp ? null : b.dataset.grp; renderAll();
+  }));
+  $("mpAll").addEventListener("click", () => {
+    state.txMonth = mo; state.txFilter = "All"; state.txSearch = ""; $("txSearch").value = ""; state.txShown = 400; switchTab("transactions");
+  });
+}
+
+/* ================= rendering: pie ================= */
+function polar(cx, cy, r, deg){ const rad = (deg-90) * Math.PI/180; return [cx + r*Math.cos(rad), cy + r*Math.sin(rad)]; }
+function renderPie(agg){
+  const level = state.pieLevel, hidden = state.pieHidden;
+  const rows = sortedLevelTotals(agg, level, EXPENSE_CATS).filter(r => r.total > 0);
+  const vis = rows.filter(r => !hidden.has(r.gk));
+  const total = vis.reduce((s,r) => s + r.total, 0);
+  const cx = 190, cy = 140, R = 108, r = 62;
+  let svg = "", a0 = 0;
+  if (total > 0){
+    for (const row of vis){
+      const frac = row.total / total, a1 = a0 + frac * 360, large = frac > 0.5 ? 1 : 0;
+      const [x0,y0] = polar(cx,cy,R,a0), [x1,y1] = polar(cx,cy,R,a1);
+      const [ix1,iy1] = polar(cx,cy,r,a1), [ix0,iy0] = polar(cx,cy,r,a0);
+      svg += '<path d="M' + x0 + " " + y0 + " A" + R + " " + R + " 0 " + large + " 1 " + x1 + " " + y1 +
+        " L" + ix1 + " " + iy1 + " A" + r + " " + r + " 0 " + large + " 0 " + ix0 + " " + iy0 + ' Z" fill="' + keyColor(row.gk, level) + '"><title>' + esc(keyLabel(row.gk, level)) + ": " + money(row.total) + " (" + (frac*100).toFixed(1) + "%)</title></path>";
+      const mid = (a0 + a1)/2, pct = (frac*100).toFixed(1) + "%";
+      if (frac >= 0.09){
+        const [lx,ly] = polar(cx, cy, (R+r)/2, mid);
+        svg += '<text x="' + lx + '" y="' + (ly-1) + '" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">' + esc(keyLabel(row.gk, level)) + '</text>' +
+               '<text x="' + lx + '" y="' + (ly+12) + '" font-size="10.5" fill="#fff" text-anchor="middle">' + pct + "</text>";
+      } else {
+        const [ox,oy] = polar(cx, cy, R+4, mid), [tx,ty] = polar(cx, cy, R+26, mid);
+        const anchor = tx >= cx ? "start" : "end";
+        svg += '<line x1="' + ox + '" y1="' + oy + '" x2="' + tx + '" y2="' + ty + '" stroke="var(--dim)" stroke-width="1"/>' +
+          '<text x="' + (tx + (tx>=cx?3:-3)) + '" y="' + (ty+3) + '" font-size="10.5" fill="var(--text)" text-anchor="' + anchor + '">' + esc(keyLabel(row.gk, level)) + " " + pct + "</text>";
+      }
+      a0 = a1;
+    }
+    svg += '<text x="' + cx + '" y="' + (cy-4) + '" font-size="11" fill="var(--dim)" text-anchor="middle">Expenses</text>' +
+      '<text x="' + cx + '" y="' + (cy+15) + '" font-size="15" font-weight="700" fill="var(--text)" text-anchor="middle">' + money(total) + "</text>";
+  } else {
+    svg = '<text x="' + cx + '" y="' + cy + '" font-size="13" fill="var(--dim)" text-anchor="middle">Nothing to show</text>';
+  }
+  $("pieChart").innerHTML = '<svg viewBox="0 0 380 280" style="max-width:470px;display:block;margin:0 auto;overflow:visible" role="img" aria-label="Expense breakdown pie chart">' + svg + "</svg>";
+  $("pieLegend").innerHTML = rows.map(r => {
+    const off = hidden.has(r.gk);
+    const pc = (!off && total > 0) ? '<span class="pc">' + (r.total/total*100).toFixed(1) + "%</span>" : "";
+    return '<button class="lchip' + (off ? " off" : "") + '" data-gk="' + esc(r.gk) + '"><span class="dot" style="background:' + keyColor(r.gk, level) + '"></span><span class="nm">' + esc(keyLabel(r.gk, level)) + "</span>" + pc + "</button>";
+  }).join("");
+  $("pieLegend").querySelectorAll("[data-gk]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.gk; hidden.has(k) ? hidden.delete(k) : hidden.add(k); renderAll();
+  }));
+}
+
+/* ================= rendering: P&L ================= */
+function heatBg(v, min, max, income){
+  if (max <= min) return "";
+  const t = (v - min) / (max - min); /* 0 = lightest month in row, 1 = heaviest */
+  /* heavy expense months read red, heavy income months read green; the light end takes the opposite tint */
+  const red = income ? t < 0.5 : t >= 0.5;
+  const intensity = red ? (income ? 1 - t : t) : (income ? t : 1 - t);
+  const a = (0.04 + intensity * 0.22).toFixed(3);
+  return "background:rgba(" + (red ? "179,55,42" : "29,158,87") + "," + a + ")";
+}
+function renderPL(agg, months){
+  const div = periodDivisor(months);
+  const gt = groupTotals(agg, "cat"), gs = groupTotals(agg, "sub");
+  let head = "<tr><th>Category</th><th>Total</th><th>Avg /mo <button class='twisty' id='plTwisty' title='Show or hide month columns' style='background:none;border:0;font:inherit;cursor:pointer'>" + (state.plMonths ? "−" : "+") + "</button></th>";
+  if (state.plMonths) for (const mo of months) head += "<th>" + monthShort(mo) + "</th>";
+  head += "</tr>";
+  const monthVal = (gk, level, mo) => {
+    const mm = agg.monthly.get(mo); if (!mm) return 0; let v = 0;
+    for (const [k, r] of mm.byKey){ if ((level === "cat" ? subInfo(k).cat : k) === gk) v += r.total; }
+    return v;
+  };
+  let body = "";
+  for (const cat of CAT_ORDER){
+    if (cat === "Excluded") continue;
+    const r = gt.get(cat); if (!r || Math.abs(r.total) <= 0.004) continue;
+    if (state.excludeCapex && cat === "CapEx") continue;
+    const open = state.plOpen.has(cat);
+    const vals = months.map(mo => monthVal(cat, "cat", mo));
+    const mn = Math.min(...vals), mx = Math.max(...vals);
+    body += '<tr class="cat"><td><span class="twisty" data-pl="' + esc(cat) + '">' + (open ? "▾" : "▸") + "</span>" + esc(cat) + "</td><td>" + money(r.total) + '</td><td class="avg">' + money(r.total/div) + "</td>";
+    if (state.plMonths) vals.forEach(v => { body += '<td style="' + heatBg(v, mn, mx, cat === "Income") + '">' + (Math.abs(v) > 0.004 ? money(v) : "—") + "</td>"; });
+    body += "</tr>";
+    if (open){
+      const subs = Object.keys(SUBS).filter(k => SUBS[k].cat === cat && gs.get(k) && Math.abs(gs.get(k).total) > 0.004);
+      subs.sort((a,b) => gs.get(b).total - gs.get(a).total);
+      for (const k of subs){
+        const sr = gs.get(k), svals = months.map(mo => monthVal(k, "sub", mo));
+        const smn = Math.min(...svals), smx = Math.max(...svals);
+        body += '<tr class="sub"><td>' + esc(SUBS[k].label) + "</td><td>" + money(sr.total) + '</td><td class="avg">' + money(sr.total/div) + "</td>";
+        if (state.plMonths) svals.forEach(v => { body += '<td style="' + heatBg(v, smn, smx, cat === "Income") + '">' + (Math.abs(v) > 0.004 ? money(v) : "—") + "</td>"; });
+        body += "</tr>";
+      }
+    }
+  }
+  $("plWrap").innerHTML = '<table class="pl"><thead>' + head + "</thead><tbody>" + body + "</tbody></table>";
+  const tw = $("plTwisty"); if (tw) tw.addEventListener("click", () => { state.plMonths = !state.plMonths; renderAll(); });
+  $("plWrap").querySelectorAll("[data-pl]").forEach(s => s.addEventListener("click", () => {
+    const c = s.dataset.pl; state.plOpen.has(c) ? state.plOpen.delete(c) : state.plOpen.add(c); renderAll();
+  }));
+}
+
+/* ================= transactions ================= */
+const TX_FILTERS = ["All","Income","Mortgage & Tax","Mortgage","Property tax","Utilities","OpEx","CapEx","Needs review","Excluded"];
+function txCatMatch(t, f){
+  if (f === "All") return true;
+  const cat = subInfo(t.c).cat;
+  if (f === "Mortgage & Tax") return cat === "Mortgage" || cat === "Property tax";
+  return cat === f;
+}
+function filteredTxns(){
+  const months = new Set(periodMonths(state.period));
+  const q = state.txSearch.trim().toLowerCase();
+  return effTxns().filter(t => {
+    if (state.txMonth){ if (!monthShares(t).some(s => s.month === state.txMonth)) return false; }
+    else if (!monthShares(t).some(s => months.has(s.month))) return false;
+    if (!txCatMatch(t, state.txFilter)) return false;
+    if (q && !(t.p + " " + t.n).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a,b) => b.d.localeCompare(a.d));
+}
+function saveEdits(){ try { localStorage.setItem(LS_KEY, JSON.stringify(edits)); } catch(e){} }
+function setEdit(id, patch){
+  const cur = Object.assign({}, edits[id] || {});
+  Object.assign(cur, patch);
+  if (!Object.keys(cur).length) delete edits[id]; else edits[id] = cur;
+  saveEdits(); renderAll();
+}
+function renderTxFilters(counts){
+  $("txFilterRow").innerHTML = TX_FILTERS.map(f => {
+    const c = counts ? counts[f] : null;
+    return '<button class="pill' + (f === "Needs review" ? " warn" : "") + '" data-txf="' + esc(f) + '" aria-pressed="' + (state.txFilter===f) + '">' + esc(f) + (c != null ? '<span class="cnt">' + c + "</span>" : "") + "</button>";
+  }).join("");
+  $("txFilterRow").querySelectorAll("[data-txf]").forEach(b => b.addEventListener("click", () => {
+    state.txFilter = b.dataset.txf; state.txShown = 100; renderAll();
+  }));
+  const mn = $("txMonthNote");
+  if (state.txMonth){
+    mn.hidden = false;
+    mn.innerHTML = "Showing " + monthLabel(state.txMonth) + ' only. <button class="linkbtn" id="txMonthClear">Show the selected period instead</button>';
+    $("txMonthClear").addEventListener("click", () => { state.txMonth = null; renderAll(); });
+  } else mn.hidden = true;
+}
+function renderTxns(){
+  const months = new Set(periodMonths(state.period));
+  const all = effTxns();
+  const counts = {};
+  for (const f of TX_FILTERS) counts[f] = all.filter(t => (state.txMonth ? monthShares(t).some(s => s.month === state.txMonth) : monthShares(t).some(s => months.has(s.month))) && txCatMatch(t, f)).length;
+  renderTxFilters(counts);
+  const list = filteredTxns();
+  const show = list.slice(0, state.txShown);
+  const subOptions = Object.keys(SUBS).map(k => k);
+  $("txList").innerHTML = show.length ? show.map(t => {
+    const inc = isIncomeKey(t.c);
+    const dispAmt = inc ? -t.a : t.a;
+    const spreadNote = (t.ss && t.se) ? '<span class="note">spread ' + esc(t.ss) + " – " + esc(t.se) + "</span>" : "";
+    const edNote = t.edited ? '<span class="edited">edited on this page</span>' : "";
+    return '<div class="txrow" data-id="' + esc(t.id) + '">' +
+      '<div class="dt mono">' + esc(t.d) + "</div>" +
+      '<div class="py">' + esc(t.p) + (t.n && t.n.toLowerCase().indexOf(t.p.toLowerCase()) !== 0 ? '<div class="fn">' + esc(t.n) + "</div>" : "") + "</div>" +
+      '<div class="am' + (inc ? " in" : "") + '">' + (inc ? "+" : "") + money(dispAmt, true) + "</div>" +
+      '<div class="ctl"><select class="catsel" aria-label="Sub Category for this transaction">' +
+        subOptions.map(k => '<option value="' + k + '"' + (t.c===k ? " selected" : "") + ">" + esc(SUBS[k].cat + " · " + SUBS[k].label) + "</option>").join("") +
+      "</select>" +
+      '<button class="mini spreadbtn">' + (t.ss ? "Spread: " + esc(t.ss.slice(5)) + "→" + esc((t.se||"").slice(5)) : "Spread…") + "</button>" +
+      '<span class="spreadctl" hidden><input type="date" class="ss" value="' + esc(t.ss || "") + '" aria-label="Spread start" /> → <input type="date" class="se" value="' + esc(t.se || "") + '" aria-label="Spread end" /> <button class="mini applySpread">Apply</button> <button class="mini clearSpread">Clear</button></span>' +
+      spreadNote + edNote + "</div></div>";
+  }).join("") : '<p class="note" style="padding:16px">No transactions match.</p>';
+  $("txCount").textContent = list.length + " transaction" + (list.length===1?"":"s") + " in view · showing " + show.length;
+  $("txMore").hidden = list.length <= state.txShown;
+  $("txResetEdits").hidden = !Object.keys(edits).length;
+  $("txList").querySelectorAll(".txrow").forEach(row => {
+    const id = row.dataset.id;
+    row.querySelector(".catsel").addEventListener("change", ev => setEdit(id, {c: ev.target.value}));
+    const ctl = row.querySelector(".spreadctl");
+    row.querySelector(".spreadbtn").addEventListener("click", () => { ctl.hidden = !ctl.hidden; });
+    row.querySelector(".applySpread").addEventListener("click", () => {
+      const ss = row.querySelector(".ss").value, se = row.querySelector(".se").value;
+      if (ss && se && se >= ss) setEdit(id, {ss, se});
+    });
+    row.querySelector(".clearSpread").addEventListener("click", () => setEdit(id, {ss: null, se: null}));
+  });
+}
+function downloadCsv(name, rows){
+  const csv = rows.map(r => r.map(v => { const s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function txCsv(){
+  const rows = [["Date","Payee","Description","Category","Sub Category","Amount","Spread start","Spread end"]];
+  for (const t of filteredTxns()){
+    const inc = isIncomeKey(t.c);
+    rows.push([t.d, t.p, t.n, subInfo(t.c).cat, subInfo(t.c).label, (inc ? -t.a : -t.a).toFixed(2), t.ss || "", t.se || ""]);
+  }
+  downloadCsv("212-pleasant-transactions.csv", rows);
+}
+
+/* ================= insights ================= */
+function renderInsights(){
+  const months = periodMonths(state.period);
+  const agg = aggregate(months, {exclCapex: state.excludeCapex});
+  const allAgg = aggregate(periodMonths("all"), {});
+  /* previous equal-length window for trend comparison */
+  const prevMonths = monthRange(monthAdd(months[0], -months.length), monthAdd(months[0], -1)).filter(mo => {
+    const first = monthOf(SNAP.transactions[SNAP.transactions.length-1].d); return mo >= first;
+  });
+  const prevAgg = prevMonths.length ? aggregate(prevMonths, {exclCapex: state.excludeCapex}) : null;
+  const pct = (a,b) => b > 0 ? ((a-b)/b*100) : null;
+  let html = "";
+  /* ratios */
+  const expRatio = agg.income > 0 ? agg.expenses/agg.income*100 : null;
+  const mortT = (groupTotals(agg,"cat").get("Mortgage") || {total:0}).total + (groupTotals(agg,"cat").get("Property tax") || {total:0}).total;
+  html += '<div class="panel"><h2>Snapshot — ' + esc(PERIODS.find(p=>p[0]===state.period)[1]) + '</h2><div class="grid2" style="margin-top:8px"><div>' +
+    '<div class="kv"><span>Expense ratio (expenses ÷ income)</span><b>' + (expRatio==null ? "—" : expRatio.toFixed(0) + "%") + "</b></div>" +
+    '<div class="kv"><span>Mortgage + tax share of expenses</span><b>' + (agg.expenses>0 ? (mortT/agg.expenses*100).toFixed(0)+"%" : "—") + "</b></div>" +
+    '<div class="kv"><span>Net margin</span><b>' + (agg.income>0 ? (agg.net/agg.income*100).toFixed(0)+"%" : "—") + "</b></div></div><div>" +
+    '<div class="kv"><span>Avg monthly income</span><b>' + money(agg.income/periodDivisor(months)) + "</b></div>" +
+    '<div class="kv"><span>Avg monthly expenses</span><b>' + money(agg.expenses/periodDivisor(months)) + "</b></div>" +
+    '<div class="kv"><span>Bank balance (…4537)</span><b>' + money(SNAP.balance, true) + "</b></div></div></div></div>";
+  /* best / worst months, all time */
+  const mrows = [...allAgg.monthly.entries()].map(([mo, mm]) => ({mo, net: mm.income - mm.exp, income: mm.income, exp: mm.exp})).filter(r => r.income > 0 || r.exp > 0);
+  const best = [...mrows].sort((a,b) => b.net - a.net).slice(0,3), worst = [...mrows].sort((a,b) => a.net - b.net).slice(0,3);
+  const maxAbs = Math.max(1, ...mrows.map(r => Math.abs(r.net)));
+  const monthBars = (rows, color) => rows.map(r =>
+    '<div class="hbar"><span class="lab">' + monthLabel(r.mo) + '</span><span class="tr"><span class="fl" style="width:' + Math.max(2, Math.abs(r.net)/maxAbs*100) + "%;background:" + color + '"></span></span><span class="vl">' + money(r.net) + "</span></div>").join("");
+  html += '<div class="grid2"><div class="panel"><h2>Best months (all time, by net)</h2>' + monthBars(best, "#1d9e57") + '</div>' +
+    '<div class="panel"><h2>Hardest months (all time, by net)</h2>' + monthBars(worst, "#b3372a") + "</div></div>";
+  /* top payees in period (bank-feed names cleaned up so the same payee aggregates) */
+  const cleanPayee = p => /^Leader Bank DES/i.test(p) ? "Leader Bank" : (/^Zelle (Transfer|payment)/i.test(p) ? p.replace(/^Zelle (Transfer|payment)( to)? CONF# [^;]+;? ?/i, "Zelle — ") : p);
+  const payees = new Map();
+  for (const t of effTxns()){
+    if (isIncomeKey(t.c) || isExcludedKey(t.c) || subInfo(t.c).cat === "Needs review") continue;
+    if (!monthShares(t).some(s => months.includes(s.month))) continue;
+    const v = monthShares(t).filter(s => months.includes(s.month)).reduce((s,x) => s + x.amount, 0);
+    const pk = cleanPayee(t.p);
+    const r = payees.get(pk) || {total:0, count:0}; r.total += v; r.count += 1; payees.set(pk, r);
+  }
+  const topP = [...payees.entries()].sort((a,b) => b[1].total - a[1].total).slice(0,8);
+  const maxP = Math.max(1, ...topP.map(x => x[1].total));
+  html += '<div class="panel"><h2>Top payees — ' + esc(PERIODS.find(p=>p[0]===state.period)[1].toLowerCase()) + '</h2>' +
+    topP.map(([p, r]) => '<div class="hbar"><span class="lab">' + esc(p) + '</span><span class="tr"><span class="fl" style="width:' + Math.max(2, r.total/maxP*100) + '%;background:var(--navy)"></span></span><span class="vl">' + money(r.total) + " · " + r.count + "×</span></div>").join("") + "</div>";
+  /* category trends vs previous window */
+  if (prevAgg){
+    const cur = groupTotals(agg, "cat"), prv = groupTotals(prevAgg, "cat");
+    html += '<div class="panel"><h2>Category trends</h2><p class="sub">Selected period vs the ' + prevMonths.length + " month" + (prevMonths.length===1?"":"s") + ' before it (' + (prevMonths.length===1 ? monthLabel(prevMonths[0]) : monthLabel(prevMonths[0]) + " – " + monthLabel(prevMonths[prevMonths.length-1])) + ').</p><table class="dt"><tr><th>Category</th><th class="num">This period</th><th class="num">Before</th><th class="num">Change</th></tr>';
+    for (const cat of CAT_ORDER){
+      if (cat === "Excluded" || cat === "Needs review") continue;
+      if (state.excludeCapex && cat === "CapEx") continue;
+      const a = (cur.get(cat) || {total:0}).total, b = (prv.get(cat) || {total:0}).total;
+      if (Math.abs(a) < 0.005 && Math.abs(b) < 0.005) continue;
+      const d = pct(a, b);
+      html += "<tr><td>" + esc(cat) + '</td><td class="num">' + money(a) + '</td><td class="num">' + money(b) + '</td><td class="num">' + (d==null ? "—" : (d>=0?"+":"") + d.toFixed(0) + "%") + "</td></tr>";
+    }
+    html += "</table></div>";
+  }
+  /* largest single expenses in period */
+  const big = effTxns().filter(t => !isIncomeKey(t.c) && !isExcludedKey(t.c) && monthShares(t).some(s => months.includes(s.month)))
+    .sort((a,b) => signedVal(b) - signedVal(a)).slice(0,5);
+  html += '<div class="panel"><h2>Largest single charges — selected period</h2><table class="dt"><tr><th>Date</th><th>Payee</th><th>Filed as</th><th class="num">Amount</th></tr>' +
+    big.map(t => "<tr><td class='mono'>" + esc(t.d) + "</td><td>" + esc(cleanPayee(t.p)) + "</td><td>" + esc(subInfo(t.c).label) + '</td><td class="num">' + money(signedVal(t), true) + "</td></tr>").join("") + "</table></div>";
+  $("insightsBody").innerHTML = html;
+}
+
+/* ================= tax prep ================= */
+function renderTax(){
+  $("taxYearRow").innerHTML = [2025, 2026].map(y =>
+    '<button class="pill" data-ty="' + y + '" aria-pressed="' + (state.taxYear===y) + '">' + y + "</button>").join("");
+  $("taxYearRow").querySelectorAll("[data-ty]").forEach(b => b.addEventListener("click", () => { state.taxYear = +b.dataset.ty; renderAll(); }));
+  const months = monthRange(state.taxYear + "-01", state.taxYear + "-12");
+  const agg = aggregate(months, {});
+  const g = k => (agg.byKey.get(k) || {total:0}).total;
+  const util = ["utilities_electric","utilities_gas","utilities_water_sewer","utilities_internet","utilities_other"].reduce((s,k) => s + g(k), 0);
+  const lines = [
+    ["Rents received", agg.income, "inc"],
+    ["Cleaning and maintenance (cleaning)", g("opex_cleaning"), ""],
+    ["Repairs (maintenance & repairs)", g("opex_maintenance"), ""],
+    ["Supplies", g("opex_supplies"), ""],
+    ["Taxes — real estate (property tax)", g("property_tax"), ""],
+    ["Utilities", util, ""],
+    ["Insurance", g("opex_insurance"), ""],
+    ["Legal and other professional fees", g("opex_fees"), ""],
+    ["Other — pest control", g("opex_pest"), ""],
+    ["Other — guest gifts", g("opex_gifts"), ""],
+    ["Other — other OpEx", g("opex_other"), ""],
+  ];
+  const opEx = lines.slice(1).reduce((s,l) => s + l[1], 0);
+  const mort = g("mortgage"), capex = g("capex_improvements") + g("capex_furniture");
+  let html = '<table class="dt"><tr><th>Schedule E line</th><th class="num">' + state.taxYear + "</th></tr>";
+  html += "<tr><td>Rents received</td><td class='num'>" + money(lines[0][1], true) + "</td></tr>";
+  for (const [label, v] of lines.slice(1)) html += "<tr><td>" + esc(label) + "</td><td class='num'>" + money(v, true) + "</td></tr>";
+  html += '<tr class="tot"><td>Total operating expenses above</td><td class="num">' + money(opEx, true) + "</td></tr>";
+  html += '<tr><td>Rents minus operating expenses</td><td class="num">' + money(agg.income - opEx, true) + "</td></tr>";
+  html += '<tr class="sub2"><td>Mortgage payments to Leader Bank (principal, interest &amp; escrow combined — the deductible figure is interest only, from Form 1098)</td><td class="num">' + money(mort, true) + "</td></tr>";
+  html += '<tr class="sub2"><td>Capital items (improvements &amp; furniture — capitalized / depreciated, not a current-year expense)</td><td class="num">' + money(capex, true) + "</td></tr>";
+  html += '<tr class="tot"><td>Cash result after everything above</td><td class="num">' + money(agg.income - opEx - mort - capex, true) + "</td></tr></table>";
+  html += '<p class="note" style="margin-top:12px">Needs-review charges (' + money(agg.reviewTotal, true) + ' in ' + state.taxYear + ') and excluded transfers/personal items are not in these lines. Spread amounts are prorated across the months they cover, so a charge paid in one year can land partly in the next.</p>';
+  $("taxBody").innerHTML = html;
+  $("taxCsv").onclick = () => {
+    const rows = [["Schedule E line", String(state.taxYear)]].concat(lines.map(l => [l[0], l[1].toFixed(2)]),
+      [["Total operating expenses", opEx.toFixed(2)], ["Rents minus operating expenses", (agg.income-opEx).toFixed(2)],
+       ["Mortgage payments (P&I + escrow, combined)", mort.toFixed(2)], ["Capital items (capitalized)", capex.toFixed(2)],
+       ["Cash result after everything", (agg.income-opEx-mort-capex).toFixed(2)]]);
+    downloadCsv("212-pleasant-schedule-e-" + state.taxYear + ".csv", rows);
+  };
+}
+
+/* ================= mortgage ================= */
+function renderMortgage(){
+  const allPays = effTxns().filter(t => t.c === "mortgage").sort((a,b) => a.d.localeCompare(b.d));
+  const pays = allPays;
+  const oddPays = allPays.filter(t => /wallpaper/i.test(t.n)); /* filed under Mortgage in the books but not loan payments */
+  const total = pays.reduce((s,t) => s + t.a, 0);
+  let html = '<div class="cards">' +
+    '<div class="card"><div class="k">Paid to Leader Bank (in the data)</div><div class="v">' + money(total) + '</div><div class="per">' + pays.length + " payments, " + monthLabel(monthOf(pays[0].d)) + " – " + monthLabel(monthOf(pays[pays.length-1].d)) + "</div></div>" +
+    '<div class="card"><div class="k">Payment, Nov–Dec 2026</div><div class="v">$5,100</div><div class="per">per month</div></div>' +
+    '<div class="card net"><div class="k">From Jan 1, 2027</div><div class="v">$4,173.90</div><div class="per">per month · escrow collects taxes only</div></div></div>';
+  html += '<div class="panel"><h2>How the payment got here</h2>' +
+    '<div class="kv"><span>Apr 2025 – Jul 2026</span><b>$4,100 / month</b></div>' +
+    '<div class="kv"><span>Aug 2026</span><b>$4,155.70</b></div>' +
+    '<p class="note">August was $4,130 plus a one-off $25.70 escrow overage payment.</p>' +
+    '<div class="kv"><span>Sep 2026</span><b>$4,130</b></div>' +
+    '<div class="kv"><span>Oct 2026</span><b>$9,230 — two payments</b></div>' +
+    '<p class="note">October looks doubled but isn\'t a duplicate charge: the regular $4,130 transfer landed Oct 20, and a past-due notice that morning (for the Oct 1 due date, $5,099.47) brought a second payment of $5,100 on Oct 21 at the new amount. Payments are due on the 1st; the recurring transfer lands around the 26th–28th, so most months run about three weeks behind the due date.</p>' +
+    '<div class="kv"><span>Nov – Dec 2026</span><b>$5,100 / month</b></div>' +
+    '<div class="kv"><span>From Jan 1, 2027</span><b>$4,173.90 / month</b></div>' +
+    '<p class="note">Why it jumped: the prior hazard policy on 212 lapsed March 21, 2026 and Leader Bank force-placed insurance for Mar 21 – Oct 21, 2026, charging $2,637.77 to escrow. The replacement American Modern policy took effect Oct 21, 2026 and is paid directly now, so from January 2027 escrow collects property taxes only. Loan balance was about $492,522 as of Oct 20, 2026 (Leader Bank loan ending 0987).</p></div>';
+  if (oddPays.length) html += '<p class="note">Filed under Mortgage in the books but not a loan payment: ' + oddPays.map(t => money(t.a, true) + " on " + t.d + " — a wallpaper purchase paid through Leader Bank bill pay; it is included in the total above, as the books have it").join("; ") + ".</p>";
+  html += '<div class="panel"><h2>Every payment in the data</h2><table class="dt"><tr><th>Date</th><th>Payee</th><th class="num">Amount</th></tr>' +
+    pays.map(t => "<tr><td class='mono'>" + esc(t.d) + "</td><td>Leader Bank</td><td class='num'>" + money(t.a, true) + "</td></tr>").join("") +
+    '<tr class="tot"><td colspan="2">Total</td><td class="num">' + money(total, true) + "</td></tr></table></div>";
+  $("mortgageBody").innerHTML = html;
+}
+
+/* ================= tabs + main render ================= */
+function switchTab(name){
+  state.tab = name;
+  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false"));
+  ["overview","transactions","insights","tax","mortgage"].forEach(t => { $("tab-" + t).hidden = t !== name; });
+  renderAll();
+}
+document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+$("chartLevel").addEventListener("change", e => { state.chartLevel = e.target.value; state.chartHidden.clear(); renderAll(); });
+$("pieLevel").addEventListener("change", e => { state.pieLevel = e.target.value; state.pieHidden.clear(); renderAll(); });
+$("txSearch").addEventListener("input", e => { state.txSearch = e.target.value; state.txShown = 100; renderTxns(); });
+$("txMore").addEventListener("click", () => { state.txShown += 200; renderTxns(); });
+$("txCsv").addEventListener("click", txCsv);
+$("txResetEdits").addEventListener("click", () => { edits = {}; saveEdits(); renderAll(); });
+
+function renderAll(){
+  if (!SNAP) return;
+  const months = periodMonths(state.period);
+  const agg = aggregate(months, {exclCapex: state.excludeCapex});
+  renderPeriodRow(); renderHeadline(agg, months);
+  renderBarChart(agg, months); renderPie(agg); renderPL(agg, months);
+  renderTxns(); renderInsights(); renderTax();
+  if (state.tab === "mortgage") renderMortgage();
+}
+
+/* ================= init ================= */
+fetch("airbnb-accounting-data.json").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+  .then(snap => {
+    SNAP = snap; TXNS = snap.transactions;
+    renderStamp(); renderMortgage(); renderAll();
+  })
+  .catch(err => {
+    $("stamp").innerHTML = "";
+    document.querySelector("main").insertAdjacentHTML("beforeend", '<div class="err">The accounting data file could not be loaded (' + esc(err.message) + "). If you're viewing this page from a local file, open it over the web instead.</div>");
+  });
+</script>
+</body>
+</html>
