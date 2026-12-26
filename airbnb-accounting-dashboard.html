@@ -291,7 +291,7 @@
   </section>
 
   <footer>
-    <p class="note">Figures come from the property's Bank of America account (…4537), synced from Airbnb payouts and classified in the Muse Airbnb Accounting Dashboard. This page is a snapshot — <span id="footStamp"></span> — and refreshes when the site is updated. Whole dollars in summaries; cents in the transaction list and exports.</p>
+    <p class="note">Last updated: <span id="footStamp"></span></p>
     <ul>
       <li><a href="index.html">← Spy Pond Dock Removal — home</a></li>
       <li><a href="airbnb-pricing-dashboard.html">Airbnb Pricing Dashboard</a></li>
@@ -495,7 +495,7 @@ function sortedLevelTotals(agg, level, catsWanted){
 const $ = id => document.getElementById(id);
 function renderStamp(){
   $("stamp").innerHTML = "Account " + esc(SNAP.accountName) + " · Balance <b>" + money(SNAP.balance, true) + "</b> · Data as of <b>" + esc(SNAP.dataAsOf) + "</b>";
-  $("footStamp").textContent = "data as of " + SNAP.dataAsOf;
+  $("footStamp").textContent = SNAP.dataAsOf;
 }
 function renderPeriodRow(){
   const html = PERIODS.map(([k,l]) =>
