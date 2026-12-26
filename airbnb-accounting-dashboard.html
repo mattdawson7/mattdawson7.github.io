@@ -1055,8 +1055,7 @@ function renderTax(){
 }
 
 /* ================= mortgage: refinance scenarios ================= */
-const refi = { balance: 492522, curPI: 3343, curYears: 27, costs: 6000, taxesYr: 9975,
-  scen: [ {rate: 7.21, years: 30}, {rate: 6.95, years: 20}, {rate: 6.55, years: 15} ] };
+const refi = { balance: 492522, curPI: 3343, curYears: 27, costs: 6000, taxesYr: 9975, rate: 7.21, years: 30 };
 const pmtFor = (bal, ratePct, years) => { const r = ratePct/100/12, n = Math.max(1, Math.round(years*12)); return r > 0 ? bal*r/(1 - Math.pow(1 + r, -n)) : bal/n; };
 const impliedRate = (bal, pmt, years) => { let lo = 0, hi = 30; for (let i = 0; i < 60; i++){ const mid = (lo + hi)/2; if (pmtFor(bal, mid, years) < pmt) lo = mid; else hi = mid; } return (lo + hi)/2; };
 function refiTable(){
@@ -1065,21 +1064,12 @@ function refiTable(){
   const signed = v => (v > 0.5 ? "+" : "") + money(v);
   let h = '<div class="tscroll"><table class="dt"><tr><th>Scenario</th><th>Rate</th><th>Term</th><th class="num">Monthly P&amp;I</th><th class="num">All-in / mo</th><th class="num">\u0394 P&amp;I / mo</th><th class="num">Total interest</th><th class="num">Interest saved</th><th>Breakeven</th></tr>';
   h += '<tr><td>Current loan</td><td>' + impliedRate(refi.balance, refi.curPI, refi.curYears).toFixed(2) + '% implied</td><td>' + refi.curYears + ' yrs left</td><td class="num">' + money(refi.curPI) + '</td><td class="num">' + money(refi.curPI + escMo) + '</td><td class="num">\u2014</td><td class="num">' + money(curInt) + '</td><td class="num">\u2014</td><td>\u2014</td></tr>';
-  refi.scen.forEach((sc, i) => {
-    const pi = pmtFor(refi.balance, sc.rate, sc.years);
-    const intT = pi*sc.years*12 - refi.balance;
-    const save = refi.curPI - pi;
-    const be = save > 0 ? Math.ceil(refi.costs/save) + ' mo' : '\u2014';
-    h += '<tr><td>Refinance</td><td><input class="refi-rate" data-i="' + i + '" type="number" step="0.01" min="0" value="' + sc.rate + '" aria-label="Refinance rate, ' + sc.years + ' year term">%</td><td>' + sc.years + ' yr</td><td class="num">' + money(pi) + '</td><td class="num">' + money(pi + escMo) + '</td><td class="num">' + signed(pi - refi.curPI) + '</td><td class="num">' + money(intT) + '</td><td class="num">' + signed(curInt - intT) + '</td><td>' + be + '</td></tr>';
-  });
+  const pi = pmtFor(refi.balance, refi.rate, refi.years);
+  const intT = pi*refi.years*12 - refi.balance;
+  const save = refi.curPI - pi;
+  const be = save > 0 ? Math.ceil(refi.costs/save) + ' mo' : '\u2014';
+  h += '<tr><td>Refinance</td><td>' + refi.rate.toFixed(2) + '%</td><td>' + refi.years + ' yr</td><td class="num">' + money(pi) + '</td><td class="num">' + money(pi + escMo) + '</td><td class="num">' + signed(pi - refi.curPI) + '</td><td class="num">' + money(intT) + '</td><td class="num">' + signed(curInt - intT) + '</td><td>' + be + '</td></tr>';
   return h + '</table></div>';
-}
-function bindRefiRates(){
-  document.querySelectorAll(".refi-rate").forEach(inp => inp.addEventListener("change", () => {
-    const v = parseFloat(inp.value);
-    if (!isNaN(v) && v >= 0) refi.scen[+inp.dataset.i].rate = v;
-    $("refiTable").innerHTML = refiTable(); bindRefiRates();
-  }));
 }
 function renderMortgage(){
   const f = (label, key, val) => '<label>' + label + '<input class="refi-in" data-k="' + key + '" type="number" step="any" min="0" value="' + val + '"></label>';
@@ -1091,14 +1081,15 @@ function renderMortgage(){
     f("Yrs left on current loan", "curYears", refi.curYears) +
     f("Closing costs $", "costs", refi.costs) +
     f("Taxes $/yr", "taxesYr", refi.taxesYr) +
+    f("New rate %", "rate", refi.rate) +
+    f("New term (yrs)", "years", refi.years) +
     '</div><div id="refiTable">' + refiTable() + '</div>' +
     '<p class="note" style="margin-top:10px">Taxes (escrow) are the same in every scenario \u2014 the differences are principal &amp; interest only. The current-loan rate is implied by its balance, payment and years left.</p></div>';
   $("mortgageBody").querySelectorAll(".refi-in").forEach(inp => inp.addEventListener("change", () => {
     const v = parseFloat(inp.value);
     if (!isNaN(v) && v >= 0) refi[inp.dataset.k] = v;
-    $("refiTable").innerHTML = refiTable(); bindRefiRates();
+    $("refiTable").innerHTML = refiTable();
   }));
-  bindRefiRates();
 }
 
 /* ================= year over year ================= */
