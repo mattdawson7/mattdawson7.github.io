@@ -1009,11 +1009,11 @@ function renderTax(){
   const g = k => (agg.byKey.get(k) || {total:0}).total;
   const util = ["utilities_electric","utilities_gas","utilities_water_sewer","utilities_internet","utilities_other"].reduce((s,k) => s + g(k), 0);
   const lines = [
-    ["Rents received", agg.income, "inc"],
-    ["Cleaning and maintenance (cleaning)", g("opex_cleaning"), ""],
-    ["Repairs (maintenance & repairs)", g("opex_maintenance"), ""],
+    ["Rents received", g("airbnb_income"), "inc"],
+    ["Cleaning and maintenance", g("opex_cleaning"), ""],
+    ["Repairs", g("opex_maintenance"), ""],
     ["Supplies", g("opex_supplies"), ""],
-    ["Taxes — real estate (property tax)", g("property_tax"), ""],
+    ["Taxes — real estate", g("property_tax"), ""],
     ["Utilities", util, ""],
     ["Insurance", g("opex_insurance"), ""],
     ["Legal and other professional fees", g("opex_fees"), ""],
@@ -1027,17 +1027,17 @@ function renderTax(){
   html += "<tr><td>Rents received</td><td class='num'>" + money(lines[0][1], true) + "</td></tr>";
   for (const [label, v] of lines.slice(1)) html += "<tr><td>" + esc(label) + "</td><td class='num'>" + money(v, true) + "</td></tr>";
   html += '<tr class="tot"><td>Total operating expenses above</td><td class="num">' + money(opEx, true) + "</td></tr>";
-  html += '<tr><td>Rents minus operating expenses</td><td class="num">' + money(agg.income - opEx, true) + "</td></tr>";
+  html += '<tr><td>Rents minus operating expenses</td><td class="num">' + money(lines[0][1] - opEx, true) + "</td></tr>";
   html += '<tr class="sub2"><td>Mortgage payments to Leader Bank (P&amp;I + escrow combined; deductible interest per Form 1098)</td><td class="num">' + money(mort, true) + "</td></tr>";
   html += '<tr class="sub2"><td>Capital items (improvements &amp; furniture — capitalized, not expensed)</td><td class="num">' + money(capex, true) + "</td></tr>";
-  html += '<tr class="tot"><td>Cash result after everything above</td><td class="num">' + money(agg.income - opEx - mort - capex, true) + "</td></tr></table></div>";
-  html += '<p class="note" style="margin-top:12px">Excludes needs-review charges (' + money(agg.reviewTotal, true) + ' in ' + state.taxYear + ') and transfers/personal items.</p>';
+  html += '<tr class="tot"><td>Cash result after everything above</td><td class="num">' + money(lines[0][1] - opEx - mort - capex, true) + "</td></tr></table></div>";
+  html += '<p class="note" style="margin-top:12px">Airbnb income only. Excludes needs-review charges (' + money(agg.reviewTotal, true) + ' in ' + state.taxYear + ') and transfers/personal items.</p>';
   $("taxBody").innerHTML = html;
   $("taxCsv").onclick = () => {
     const rows = [["Schedule E line", String(state.taxYear)]].concat(lines.map(l => [l[0], l[1].toFixed(2)]),
-      [["Total operating expenses", opEx.toFixed(2)], ["Rents minus operating expenses", (agg.income-opEx).toFixed(2)],
+      [["Total operating expenses", opEx.toFixed(2)], ["Rents minus operating expenses", (lines[0][1]-opEx).toFixed(2)],
        ["Mortgage payments (P&I + escrow, combined)", mort.toFixed(2)], ["Capital items (capitalized)", capex.toFixed(2)],
-       ["Cash result after everything", (agg.income-opEx-mort-capex).toFixed(2)]]);
+       ["Cash result after everything", (lines[0][1]-opEx-mort-capex).toFixed(2)]]);
     downloadCsv("212-pleasant-schedule-e-" + state.taxYear + ".csv", rows);
   };
 }
