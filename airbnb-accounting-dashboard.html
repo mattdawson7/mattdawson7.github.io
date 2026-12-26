@@ -38,6 +38,7 @@
     padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;white-space:nowrap}
   .tab[aria-selected="true"]{color:var(--navy);border-bottom-color:var(--navy)}
   .tab:focus-visible,.pill:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--navy);outline-offset:1px}
+  .monthhit:focus{outline:none;stroke:var(--navy);stroke-width:1.5;stroke-dasharray:4 3}
   section[hidden]{display:none}
   /* pills */
   .pillrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:16px 0 4px}
@@ -98,6 +99,7 @@
   table.pl tr.sub td:first-child{padding-left:26px;font-weight:400;color:var(--dim)}
   table.pl td.avg{font-style:italic}
   .twisty{cursor:pointer;user-select:none;display:inline-block;width:16px;color:var(--dim)}
+  button.twisty{appearance:none;background:none;border:0;font:inherit;padding:0;text-align:center}
   /* transactions */
   .txbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
   .txbar input[type="search"]{flex:1;min-width:180px;font:inherit;font-size:14px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)}
@@ -128,6 +130,22 @@
     .txrow .fn{max-width:100%}
   }
   .shownct{font-size:12px;color:var(--dim);margin-top:8px}
+  /* wide data tables scroll inside their panel on narrow screens instead of pushing the page sideways */
+  .tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .tscroll table.dt{margin-top:0}
+  /* phones: bigger touch targets, and 16px form controls so iOS Safari doesn't auto-zoom on focus */
+  @media (max-width:640px){
+    .pill{min-height:40px;padding:0 13px}
+    .txbar input[type="search"],.panelhead select,.txrow select,.txrow input[type="date"]{font-size:16px}
+    .lchip{padding:8px 12px}
+    /* the 760px-wide month chart scaled to a phone is ~46% — labels drop to ~4px.
+       Keep it at least 560px wide and let it scroll sideways inside its panel instead. */
+    #barChart{overflow-x:auto;-webkit-overflow-scrolling:touch}
+    #barChart svg{min-width:560px}
+    .tab{padding:12px 14px}
+    .txrow .mini{min-height:36px;padding:7px 10px}
+    .btn{min-height:40px}
+  }
   /* generic tables */
   table.dt{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:10px}
   table.dt th,table.dt td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
@@ -251,6 +269,7 @@
 
   <!-- ============ INSIGHTS ============ -->
   <section id="tab-insights" role="tabpanel" aria-labelledby="tabbtn-insights" hidden>
+    <div class="pillrow" role="group" aria-label="Period" id="periodRowInsights"></div>
     <div id="insightsBody"></div>
   </section>
 
@@ -479,15 +498,18 @@ function renderStamp(){
   $("footStamp").textContent = "data as of " + SNAP.dataAsOf;
 }
 function renderPeriodRow(){
-  const row = $("periodRow");
-  row.innerHTML = PERIODS.map(([k,l]) =>
+  const html = PERIODS.map(([k,l]) =>
     '<button class="pill" data-period="' + k + '" aria-pressed="' + (state.period===k) + '">' + l + '</button>').join("") +
     '<span style="flex:1"></span>' +
-    '<button class="pill" id="exclCapex" aria-pressed="' + state.excludeCapex + '">Exclude CapEx</button>';
-  row.querySelectorAll("[data-period]").forEach(b => b.addEventListener("click", () => {
-    state.period = b.dataset.period; state.selMonth = null; renderAll();
-  }));
-  $("exclCapex").addEventListener("click", () => { state.excludeCapex = !state.excludeCapex; renderAll(); });
+    '<button class="pill" data-exclcapex="1" aria-pressed="' + state.excludeCapex + '">Exclude CapEx</button>';
+  for (const id of ["periodRow", "periodRowInsights"]){
+    const row = $(id); if (!row) continue;
+    row.innerHTML = html;
+    row.querySelectorAll("[data-period]").forEach(b => b.addEventListener("click", () => {
+      state.period = b.dataset.period; state.selMonth = null; state.txShown = 100; renderAll();
+    }));
+    row.querySelector("[data-exclcapex]").addEventListener("click", () => { state.excludeCapex = !state.excludeCapex; renderAll(); });
+  }
 }
 
 /* ================= rendering: headline ================= */
@@ -503,7 +525,10 @@ function renderHeadline(agg, months){
     rl.hidden = false;
     rl.innerHTML = agg.reviewCount + " charge" + (agg.reviewCount===1?"":"s") + " (" + money(agg.reviewTotal) + ") still need" + (agg.reviewCount===1?"s":"") + " review in this period — not counted in the totals above. " +
       '<button id="reviewJump">Review them</button>';
-    $("reviewJump").addEventListener("click", () => { state.txFilter = "Needs review"; state.txMonth = null; state.txShown = 100; switchTab("transactions"); });
+    /* a "show me these" jump, like the month panel's: a search typed earlier
+       must not stay applied, or the list lands filtered (possibly empty)
+       instead of showing the charges this line just counted */
+    $("reviewJump").addEventListener("click", () => { state.txFilter = "Needs review"; state.txMonth = null; state.txSearch = ""; $("txSearch").value = ""; state.txShown = 100; switchTab("transactions"); });
   } else rl.hidden = true;
 }
 
@@ -547,25 +572,34 @@ function renderBarChart(agg, months){
       svg += '<rect x="' + (cx-bw/2) + '" y="' + y + '" width="' + bw + '" height="' + h + '" fill="' + keyColor(sg.gk, level) + '"><title>' + esc(keyLabel(sg.gk, level)) + ": " + money(sg.v) + '</title></rect>';
       if (h >= 15 && bw >= 26) svg += '<text x="' + cx + '" y="' + (y + h/2 + 3) + '" font-size="9.5" fill="#fff" text-anchor="middle" style="paint-order:stroke;stroke:rgba(0,0,0,.32);stroke-width:2.5px">' + moneyK(sg.v) + '</text>';
     }
-    if (s.posTotal > 0) svg += '<text x="' + cx + '" y="' + (y - 4) + '" font-size="9.5" font-weight="600" fill="var(--text)" text-anchor="middle">' + moneyK(s.total) + '</text>';
+    if (s.posTotal > 0) svg += '<text x="' + cx + '" y="' + (y - 4) + '" font-size="9.5" font-weight="600" fill="var(--text)" text-anchor="middle">' + moneyK(s.posTotal) + '</text>';
     if (s.income > 0) pts.push([cx, padT + plotH - s.income/maxV*plotH, s.income]);
     const angle = series.length > 14 ? ' transform="rotate(-38 ' + cx + ' ' + (H-16) + ')"' : "";
     const anchor = series.length > 14 ? "end" : "middle";
     svg += '<text x="' + cx + '" y="' + (H-14) + '" font-size="9.5" fill="var(--dim)" text-anchor="' + anchor + '"' + angle + '>' + monthShort(s.mo) + '</text>';
-    svg += '<rect class="monthhit" data-month="' + s.mo + '" x="' + (padL + slot*i) + '" y="' + padT + '" width="' + slot + '" height="' + plotH + '" fill="transparent" style="cursor:pointer"><title>' + monthLabel(s.mo) + " — tap for breakdown</title></rect>";
+    svg += '<rect class="monthhit" data-month="' + s.mo + '" x="' + (padL + slot*i) + '" y="' + padT + '" width="' + slot + '" height="' + plotH + '" fill="transparent" style="cursor:pointer" tabindex="0" focusable="true" role="button" aria-pressed="' + (state.selMonth === s.mo) + '" aria-label="' + monthLabel(s.mo) + ": expenses " + money(s.total) + ", income " + money(s.income) + '. Show breakdown"><title>' + monthLabel(s.mo) + " — tap for breakdown</title></rect>";
     if (state.selMonth === s.mo) svg += '<rect x="' + (padL + slot*i + 1) + '" y="' + padT + '" width="' + (slot-2) + '" height="' + plotH + '" fill="none" stroke="var(--navy)" stroke-width="1.5" stroke-dasharray="4 3" pointer-events="none"/>';
   });
   if (pts.length){
     svg += '<polyline points="' + pts.map(p => p[0] + "," + p[1]).join(" ") + '" fill="none" stroke="#1d9e57" stroke-width="2"/>';
     pts.forEach(p => { svg += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.6" fill="#1d9e57"><title>Income ' + money(p[2]) + '</title></circle>'; });
   }
-  $("barChart").innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Monthly expenses and income chart">' + svg + "</svg>";
-  $("barChart").querySelectorAll(".monthhit").forEach(r => r.addEventListener("click", () => {
-    state.selMonth = state.selMonth === r.dataset.month ? null : r.dataset.month; state.selGroup = null; renderAll();
-  }));
+  $("barChart").innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="group" aria-label="Monthly expenses and income chart. Tab to a month and press Enter for its breakdown.">' + svg + "</svg>";
+  $("barChart").querySelectorAll(".monthhit").forEach(r => {
+    const toggle = restoreFocus => {
+      const mo = r.dataset.month;
+      state.selMonth = state.selMonth === mo ? null : mo; state.selGroup = null; renderAll();
+      if (restoreFocus){ const nr = $("barChart").querySelector('.monthhit[data-month="' + mo + '"]'); if (nr) nr.focus(); }
+    };
+    r.addEventListener("click", () => toggle(false));
+    r.addEventListener("keydown", e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault(); toggle(true);
+    });
+  });
   /* legend */
   $("barLegend").innerHTML = rows.map(r =>
-    '<button class="lchip' + (hidden.has(r.gk) ? " off" : "") + '" data-gk="' + esc(r.gk) + '"><span class="dot" style="background:' + keyColor(r.gk, level) + '"></span><span class="nm">' + esc(keyLabel(r.gk, level)) + '</span></button>').join("") +
+    '<button class="lchip' + (hidden.has(r.gk) ? " off" : "") + '" data-gk="' + esc(r.gk) + '" aria-pressed="' + (hidden.has(r.gk) ? "false" : "true") + '" aria-label="Show ' + esc(keyLabel(r.gk, level)) + ' in the chart"><span class="dot" style="background:' + keyColor(r.gk, level) + '"></span><span class="nm">' + esc(keyLabel(r.gk, level)) + '</span></button>').join("") +
     '<span class="lchip" style="cursor:default"><span class="dot" style="background:#1d9e57"></span><span class="nm">Income (line)</span></span>';
   $("barLegend").querySelectorAll("[data-gk]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.gk; hidden.has(k) ? hidden.delete(k) : hidden.add(k); renderAll();
@@ -582,7 +616,7 @@ function renderMonthPanel(agg, months){
     if (!groups.has(cat)) groups.set(cat, []);
     groups.get(cat).push({k, total: r.total, count: r.count});
   }
-  let html = "<h3>" + monthLabel(mo) + '</h3><div class="mpgrid">' +
+  let html = "<h3>" + monthLabel(mo) + ' <button class="linkbtn" id="mpClose" style="float:right;font-size:13px">Close ✕</button></h3><div class="mpgrid">' +
     '<div class="row"><span>Income</span><b>' + money(mm.income) + '</b></div>' +
     '<div class="row"><span>Expenses</span><b>' + money(mm.exp) + '</b></div>' +
     '<div class="row"><span>Net</span><b>' + money(mm.income - mm.exp) + '</b></div></div>';
@@ -606,7 +640,22 @@ function renderMonthPanel(agg, months){
   $("mpAll").addEventListener("click", () => {
     state.txMonth = mo; state.txFilter = "All"; state.txSearch = ""; $("txSearch").value = ""; state.txShown = 400; switchTab("transactions");
   });
+  $("mpClose").addEventListener("click", () => closeMonthPanel());
 }
+/* Dismiss the month breakdown without scrolling back to the chart (the only
+   way to close it before was re-tapping the month bar). Focus returns to
+   that month's bar so keyboard users keep their place. */
+function closeMonthPanel(){
+  const mo = state.selMonth; if (!mo) return;
+  state.selMonth = null; state.selGroup = null; renderAll();
+  const nr = $("barChart").querySelector('.monthhit[data-month="' + mo + '"]'); if (nr) nr.focus({preventScroll: true});
+}
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !state.selMonth || $("tab-overview").hidden) return;
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+  closeMonthPanel();
+});
 
 /* ================= rendering: pie ================= */
 function polar(cx, cy, r, deg){ const rad = (deg-90) * Math.PI/180; return [cx + r*Math.cos(rad), cy + r*Math.sin(rad)]; }
@@ -646,7 +695,7 @@ function renderPie(agg){
   $("pieLegend").innerHTML = rows.map(r => {
     const off = hidden.has(r.gk);
     const pc = (!off && total > 0) ? '<span class="pc">' + (r.total/total*100).toFixed(1) + "%</span>" : "";
-    return '<button class="lchip' + (off ? " off" : "") + '" data-gk="' + esc(r.gk) + '"><span class="dot" style="background:' + keyColor(r.gk, level) + '"></span><span class="nm">' + esc(keyLabel(r.gk, level)) + "</span>" + pc + "</button>";
+    return '<button class="lchip' + (off ? " off" : "") + '" data-gk="' + esc(r.gk) + '" aria-pressed="' + (off ? "false" : "true") + '" aria-label="Show ' + esc(keyLabel(r.gk, level)) + ' in the breakdown"><span class="dot" style="background:' + keyColor(r.gk, level) + '"></span><span class="nm">' + esc(keyLabel(r.gk, level)) + "</span>" + pc + "</button>";
   }).join("");
   $("pieLegend").querySelectorAll("[data-gk]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.gk; hidden.has(k) ? hidden.delete(k) : hidden.add(k); renderAll();
@@ -657,16 +706,14 @@ function renderPie(agg){
 function heatBg(v, min, max, income){
   if (max <= min) return "";
   const t = (v - min) / (max - min); /* 0 = lightest month in row, 1 = heaviest */
-  /* heavy expense months read red, heavy income months read green; the light end takes the opposite tint */
-  const red = income ? t < 0.5 : t >= 0.5;
-  const intensity = red ? (income ? 1 - t : t) : (income ? t : 1 - t);
-  const a = (0.04 + intensity * 0.22).toFixed(3);
-  return "background:rgba(" + (red ? "179,55,42" : "29,158,87") + "," + a + ")";
+  /* one hue per direction, deepening continuously with the value: expenses red, income green */
+  const a = (0.03 + t * 0.25).toFixed(3);
+  return "background:rgba(" + (income ? "29,158,87" : "179,55,42") + "," + a + ")";
 }
 function renderPL(agg, months){
   const div = periodDivisor(months);
   const gt = groupTotals(agg, "cat"), gs = groupTotals(agg, "sub");
-  let head = "<tr><th>Category</th><th>Total</th><th>Avg /mo <button class='twisty' id='plTwisty' title='Show or hide month columns' style='background:none;border:0;font:inherit;cursor:pointer'>" + (state.plMonths ? "−" : "+") + "</button></th>";
+  let head = "<tr><th>Category</th><th>Total</th><th>Avg /mo <button type='button' class='twisty' id='plTwisty' aria-expanded='" + state.plMonths + "' aria-label='Show or hide month columns' title='Show or hide month columns'>" + (state.plMonths ? "−" : "+") + "</button></th>";
   if (state.plMonths) for (const mo of months) head += "<th>" + monthShort(mo) + "</th>";
   head += "</tr>";
   const monthVal = (gk, level, mo) => {
@@ -682,7 +729,7 @@ function renderPL(agg, months){
     const open = state.plOpen.has(cat);
     const vals = months.map(mo => monthVal(cat, "cat", mo));
     const mn = Math.min(...vals), mx = Math.max(...vals);
-    body += '<tr class="cat"><td><span class="twisty" data-pl="' + esc(cat) + '">' + (open ? "▾" : "▸") + "</span>" + esc(cat) + "</td><td>" + money(r.total) + '</td><td class="avg">' + money(r.total/div) + "</td>";
+    body += '<tr class="cat"><td><button type="button" class="twisty" data-pl="' + esc(cat) + '" aria-expanded="' + open + '" aria-label="Expand or collapse ' + esc(cat) + '">' + (open ? "▾" : "▸") + "</button>" + esc(cat) + "</td><td>" + money(r.total) + '</td><td class="avg">' + money(r.total/div) + "</td>";
     if (state.plMonths) vals.forEach(v => { body += '<td style="' + heatBg(v, mn, mx, cat === "Income") + '">' + (Math.abs(v) > 0.004 ? money(v) : "—") + "</td>"; });
     body += "</tr>";
     if (open){
@@ -745,9 +792,19 @@ function renderTxFilters(counts){
     $("txMonthClear").addEventListener("click", () => { state.txMonth = null; renderAll(); });
   } else mn.hidden = true;
 }
+let txExpandedId = null; /* compact-mode row whose controls are open; survives re-renders */
 function renderTxns(){
   const months = new Set(periodMonths(state.period));
   const all = effTxns();
+  /* a re-render rebuilds every row; remember which control had focus so a
+     category/spread edit doesn't drop a keyboard user back at the top */
+  const ae = document.activeElement;
+  let focusCtl = null;
+  if (ae && $("txList").contains(ae)){
+    const arow = ae.closest(".txrow");
+    if (arow) for (const cls of ["catsel","spreadbtn","ss","se","applySpread","clearSpread"])
+      if (ae.classList.contains(cls)){ focusCtl = {id: arow.dataset.id, cls}; break; }
+  }
   const counts = {};
   for (const f of TX_FILTERS) counts[f] = all.filter(t => (state.txMonth ? monthShares(t).some(s => s.month === state.txMonth) : monthShares(t).some(s => months.has(s.month))) && txCatMatch(t, f)).length;
   renderTxFilters(counts);
@@ -759,7 +816,7 @@ function renderTxns(){
     const dispAmt = inc ? -t.a : t.a;
     const spreadNote = (t.ss && t.se) ? '<span class="note">spread ' + esc(t.ss) + " – " + esc(t.se) + "</span>" : "";
     const edNote = t.edited ? '<span class="edited">edited on this page</span>' : "";
-    return '<div class="txrow" data-id="' + esc(t.id) + '">' +
+    return '<div class="txrow' + (state.txCompact && t.id === txExpandedId ? " expanded" : "") + '" data-id="' + esc(t.id) + '">' +
       '<div class="dt mono">' + esc(t.d) + "</div>" +
       '<div class="py">' + esc(t.p) + (t.n && t.n.toLowerCase().indexOf(t.p.toLowerCase()) !== 0 ? '<div class="fn">' + esc(t.n) + "</div>" : "") + "</div>" +
       '<div class="am' + (inc ? " in" : "") + '">' + (inc ? "+" : "") + money(dispAmt, true) + "</div>" +
@@ -768,8 +825,19 @@ function renderTxns(){
       "</select>" +
       '<button class="mini spreadbtn">' + (t.ss ? "Spread: " + esc(t.ss.slice(5)) + "→" + esc((t.se||"").slice(5)) : "Spread…") + "</button>" +
       '<span class="spreadctl" hidden><input type="date" class="ss" value="' + esc(t.ss || "") + '" aria-label="Spread start" /> → <input type="date" class="se" value="' + esc(t.se || "") + '" aria-label="Spread end" /> <button class="mini applySpread">Apply</button> <button class="mini clearSpread">Clear</button></span>' +
+      '<span class="spreadmsg" role="alert" hidden style="color:var(--red);font-size:11.5px"></span>' +
       spreadNote + edNote + "</div></div>";
-  }).join("") : '<p class="note" style="padding:16px">No transactions match.</p>';
+  }).join("") : (() => {
+    /* name the constraints that produced the empty list, and offer the way
+       out — a bare "No transactions match" left the user guessing which of
+       search / category filter / month / period was responsible */
+    const bits = [];
+    if (state.txSearch.trim()) bits.push('search "' + esc(state.txSearch.trim()) + '"');
+    if (state.txFilter !== "All") bits.push("the " + esc(state.txFilter) + " filter");
+    if (state.txMonth) bits.push(monthLabel(state.txMonth) + " only");
+    const per = (PERIODS.find(p => p[0] === state.period) || [])[1] || state.period;
+    return '<p class="note" style="padding:16px">No transactions match' + (bits.length ? " " + bits.join(" + ") : "") + " in " + esc(per) + '. <button class="linkbtn" id="txClearFilters">Clear search and filters</button></p>';
+  })();
   $("txCount").textContent = list.length + " transaction" + (list.length===1?"":"s") + " in view · showing " + show.length;
   $("txMore").hidden = list.length <= state.txShown;
   $("txResetEdits").hidden = !Object.keys(edits).length;
@@ -782,16 +850,34 @@ function renderTxns(){
       if (!state.txCompact) return;
       if (ev.target.closest(".ctl")) return;
       row.classList.toggle("expanded");
+      txExpandedId = row.classList.contains("expanded") ? id : null;
     });
     row.querySelector(".catsel").addEventListener("change", ev => setEdit(id, {c: ev.target.value}));
     const ctl = row.querySelector(".spreadctl");
-    row.querySelector(".spreadbtn").addEventListener("click", () => { ctl.hidden = !ctl.hidden; });
+    row.querySelector(".spreadbtn").addEventListener("click", () => { ctl.hidden = !ctl.hidden; row.querySelector(".spreadmsg").hidden = true; });
+    row.querySelectorAll(".ss,.se").forEach(inp => inp.addEventListener("change", () => { row.querySelector(".spreadmsg").hidden = true; }));
     row.querySelector(".applySpread").addEventListener("click", () => {
       const ss = row.querySelector(".ss").value, se = row.querySelector(".se").value;
       if (ss && se && se >= ss) setEdit(id, {ss, se});
+      else {
+        const msg = row.querySelector(".spreadmsg");
+        msg.textContent = (!ss || !se) ? "Pick both a start and an end date, then Apply." : "The end date must be on or after the start date.";
+        msg.hidden = false;
+      }
     });
     row.querySelector(".clearSpread").addEventListener("click", () => setEdit(id, {ss: null, se: null}));
   });
+  const clearBtn = $("txClearFilters");
+  if (clearBtn) clearBtn.addEventListener("click", () => {
+    state.txSearch = ""; $("txSearch").value = ""; state.txFilter = "All"; state.txMonth = null; state.txShown = 100;
+    renderAll(); $("txSearch").focus({preventScroll: true});
+  });
+  if (focusCtl){
+    const nrow = $("txList").querySelector('.txrow[data-id="' + focusCtl.id + '"]');
+    let nel = nrow && nrow.querySelector("." + focusCtl.cls);
+    if (nel && nel.closest("[hidden]")) nel = nrow.querySelector(".spreadbtn"); /* spread panel closed by the re-render; land on its toggle */
+    if (nel) nel.focus({preventScroll: true});
+  }
 }
 function downloadFile(name, content, type){
   const a = document.createElement("a");
@@ -825,7 +911,7 @@ function txCsv(){
   const rows = [["Date","Payee","Description","Category","Sub Category","Amount","Spread start","Spread end"]];
   for (const t of filteredTxns()){
     const inc = isIncomeKey(t.c);
-    rows.push([t.d, t.p, t.n, subInfo(t.c).cat, subInfo(t.c).label, (inc ? -t.a : -t.a).toFixed(2), t.ss || "", t.se || ""]);
+    rows.push([t.d, t.p, t.n, subInfo(t.c).cat, subInfo(t.c).label, (inc ? -t.a : t.a).toFixed(2), t.ss || "", t.se || ""]);
   }
   downloadCsv("212-pleasant-transactions.csv", rows);
 }
@@ -861,10 +947,25 @@ function renderInsights(){
   html += '<div class="grid2"><div class="panel"><h2>Best months (all time, by net)</h2>' + monthBars(best, "#1d9e57") + '</div>' +
     '<div class="panel"><h2>Hardest months (all time, by net)</h2>' + monthBars(worst, "#b3372a") + "</div></div>";
   /* top payees in period (bank-feed names cleaned up so the same payee aggregates) */
-  const cleanPayee = p => /^Leader Bank DES/i.test(p) ? "Leader Bank" : (/^Zelle (Transfer|payment)/i.test(p) ? p.replace(/^Zelle (Transfer|payment)( to)? CONF# [^;]+;? ?/i, "Zelle — ") : p);
+  /* the same payee arrives under several bank-feed strings — statement-era
+     rows keep the raw "NAME DES:…" form, Zelle rows embed a unique memo and
+     confirmation number per payment, and the town bills under three names.
+     Normalize all of them or one payee splits into many in the ranking below
+     (the cleaning service's 32 Zelle payments each looked like a different
+     payee, hiding an $8,800 vendor entirely). */
+  const cleanPayee = p => {
+    if (/^Leader Bank\b/i.test(p)) return "Leader Bank";
+    if (/^Town of Arlington\b/i.test(p)) return "Town of Arlington";
+    const des = p.match(/^(.+?)\s+DES:/i);
+    if (des) return ({NGRID06: "National Grid", VERIZON: "Verizon", EVERSOURCE: "Eversource", "FIRST REPUBLIC": "First Republic"})[des[1].toUpperCase()] || des[1];
+    const z = p.match(/^Zelle (?:Transfer|payment to)\s+(?:CONF# [^;]+;\s*)?(.+?)(?:\s+for\s+["\u201c].*)?(?:\s*;\s*Conf#.*|\s+Conf#.*)?$/i);
+    if (z) return "Zelle — " + z[1].trim();
+    return p;
+  };
   const payees = new Map();
   for (const t of effTxns()){
     if (isIncomeKey(t.c) || isExcludedKey(t.c) || subInfo(t.c).cat === "Needs review") continue;
+    if (state.excludeCapex && subInfo(t.c).cat === "CapEx") continue; /* the period row's Exclude CapEx must govern this tab's lists, not just its snapshot — same for Largest charges below */
     if (!monthShares(t).some(s => months.includes(s.month))) continue;
     const v = monthShares(t).filter(s => months.includes(s.month)).reduce((s,x) => s + x.amount, 0);
     const pk = cleanPayee(t.p);
@@ -877,7 +978,7 @@ function renderInsights(){
   /* category trends vs previous window */
   if (prevAgg){
     const cur = groupTotals(agg, "cat"), prv = groupTotals(prevAgg, "cat");
-    html += '<div class="panel"><h2>Category trends</h2><p class="sub">Selected period vs the ' + prevMonths.length + " month" + (prevMonths.length===1?"":"s") + ' before it (' + (prevMonths.length===1 ? monthLabel(prevMonths[0]) : monthLabel(prevMonths[0]) + " – " + monthLabel(prevMonths[prevMonths.length-1])) + ').</p><table class="dt"><tr><th>Category</th><th class="num">This period</th><th class="num">Before</th><th class="num">Change</th></tr>';
+    html += '<div class="panel"><h2>Category trends</h2><p class="sub">Selected period vs the ' + prevMonths.length + " month" + (prevMonths.length===1?"":"s") + ' before it (' + (prevMonths.length===1 ? monthLabel(prevMonths[0]) : monthLabel(prevMonths[0]) + " – " + monthLabel(prevMonths[prevMonths.length-1])) + ').</p><div class="tscroll"><table class="dt"><tr><th>Category</th><th class="num">This period</th><th class="num">Before</th><th class="num">Change</th></tr>';
     for (const cat of CAT_ORDER){
       if (cat === "Excluded" || cat === "Needs review") continue;
       if (state.excludeCapex && cat === "CapEx") continue;
@@ -886,19 +987,21 @@ function renderInsights(){
       const d = pct(a, b);
       html += "<tr><td>" + esc(cat) + '</td><td class="num">' + money(a) + '</td><td class="num">' + money(b) + '</td><td class="num">' + (d==null ? "—" : (d>=0?"+":"") + d.toFixed(0) + "%") + "</td></tr>";
     }
-    html += "</table></div>";
+    html += "</table></div></div>";
   }
   /* largest single expenses in period */
-  const big = effTxns().filter(t => !isIncomeKey(t.c) && !isExcludedKey(t.c) && monthShares(t).some(s => months.includes(s.month)))
+  const big = effTxns().filter(t => !isIncomeKey(t.c) && !isExcludedKey(t.c) && !(state.excludeCapex && subInfo(t.c).cat === "CapEx") && monthShares(t).some(s => months.includes(s.month)))
     .sort((a,b) => signedVal(b) - signedVal(a)).slice(0,5);
-  html += '<div class="panel"><h2>Largest single charges — selected period</h2><table class="dt"><tr><th>Date</th><th>Payee</th><th>Filed as</th><th class="num">Amount</th></tr>' +
-    big.map(t => "<tr><td class='mono'>" + esc(t.d) + "</td><td>" + esc(cleanPayee(t.p)) + "</td><td>" + esc(subInfo(t.c).label) + '</td><td class="num">' + money(signedVal(t), true) + "</td></tr>").join("") + "</table></div>";
+  html += '<div class="panel"><h2>Largest single charges — selected period</h2><div class="tscroll"><table class="dt"><tr><th>Date</th><th>Payee</th><th>Filed as</th><th class="num">Amount</th></tr>' +
+    big.map(t => "<tr><td class='mono'>" + esc(t.d) + "</td><td>" + esc(cleanPayee(t.p)) + "</td><td>" + esc(subInfo(t.c).label) + '</td><td class="num">' + money(signedVal(t), true) + "</td></tr>").join("") + "</table></div></div>";
   $("insightsBody").innerHTML = html;
 }
 
 /* ================= tax prep ================= */
 function renderTax(){
-  $("taxYearRow").innerHTML = [2025, 2026].map(y =>
+  const taxYears = [...new Set(TXNS.map(t => +t.d.slice(0, 4)))].sort((a, b) => a - b);
+  if (!taxYears.includes(state.taxYear)) state.taxYear = taxYears[taxYears.length - 1];
+  $("taxYearRow").innerHTML = taxYears.map(y =>
     '<button class="pill" data-ty="' + y + '" aria-pressed="' + (state.taxYear===y) + '">' + y + "</button>").join("");
   $("taxYearRow").querySelectorAll("[data-ty]").forEach(b => b.addEventListener("click", () => { state.taxYear = +b.dataset.ty; renderAll(); }));
   const months = monthRange(state.taxYear + "-01", state.taxYear + "-12");
@@ -920,14 +1023,14 @@ function renderTax(){
   ];
   const opEx = lines.slice(1).reduce((s,l) => s + l[1], 0);
   const mort = g("mortgage"), capex = g("capex_improvements") + g("capex_furniture");
-  let html = '<table class="dt"><tr><th>Schedule E line</th><th class="num">' + state.taxYear + "</th></tr>";
+  let html = '<div class="tscroll"><table class="dt"><tr><th>Schedule E line</th><th class="num">' + state.taxYear + "</th></tr>";
   html += "<tr><td>Rents received</td><td class='num'>" + money(lines[0][1], true) + "</td></tr>";
   for (const [label, v] of lines.slice(1)) html += "<tr><td>" + esc(label) + "</td><td class='num'>" + money(v, true) + "</td></tr>";
   html += '<tr class="tot"><td>Total operating expenses above</td><td class="num">' + money(opEx, true) + "</td></tr>";
   html += '<tr><td>Rents minus operating expenses</td><td class="num">' + money(agg.income - opEx, true) + "</td></tr>";
   html += '<tr class="sub2"><td>Mortgage payments to Leader Bank (principal, interest &amp; escrow combined — the deductible figure is interest only, from Form 1098)</td><td class="num">' + money(mort, true) + "</td></tr>";
   html += '<tr class="sub2"><td>Capital items (improvements &amp; furniture — capitalized / depreciated, not a current-year expense)</td><td class="num">' + money(capex, true) + "</td></tr>";
-  html += '<tr class="tot"><td>Cash result after everything above</td><td class="num">' + money(agg.income - opEx - mort - capex, true) + "</td></tr></table>";
+  html += '<tr class="tot"><td>Cash result after everything above</td><td class="num">' + money(agg.income - opEx - mort - capex, true) + "</td></tr></table></div>";
   html += '<p class="note" style="margin-top:12px">Needs-review charges (' + money(agg.reviewTotal, true) + ' in ' + state.taxYear + ') and excluded transfers/personal items are not in these lines. Spread amounts are prorated across the months they cover, so a charge paid in one year can land partly in the next.</p>';
   $("taxBody").innerHTML = html;
   $("taxCsv").onclick = () => {
@@ -960,20 +1063,37 @@ function renderMortgage(){
     '<div class="kv"><span>From Jan 1, 2027</span><b>$4,173.90 / month</b></div>' +
     '<p class="note">Why it jumped: the prior hazard policy on 212 lapsed March 21, 2026 and Leader Bank force-placed insurance for Mar 21 – Oct 21, 2026, charging $2,637.77 to escrow. The replacement American Modern policy took effect Oct 21, 2026 and is paid directly now, so from January 2027 escrow collects property taxes only. Loan balance was about $492,522 as of Oct 20, 2026 (Leader Bank loan ending 0987).</p></div>';
   if (oddPays.length) html += '<p class="note">Filed under Mortgage in the books but not a loan payment: ' + oddPays.map(t => money(t.a, true) + " on " + t.d + " — a wallpaper purchase paid through Leader Bank bill pay; it is included in the total above, as the books have it").join("; ") + ".</p>";
-  html += '<div class="panel"><h2>Every payment in the data</h2><table class="dt"><tr><th>Date</th><th>Payee</th><th class="num">Amount</th></tr>' +
+  html += '<div class="panel"><h2>Every payment in the data</h2><div class="tscroll"><table class="dt"><tr><th>Date</th><th>Payee</th><th class="num">Amount</th></tr>' +
     pays.map(t => "<tr><td class='mono'>" + esc(t.d) + "</td><td>Leader Bank</td><td class='num'>" + money(t.a, true) + "</td></tr>").join("") +
-    '<tr class="tot"><td colspan="2">Total</td><td class="num">' + money(total, true) + "</td></tr></table></div>";
+    '<tr class="tot"><td colspan="2">Total</td><td class="num">' + money(total, true) + "</td></tr></table></div></div>";
   $("mortgageBody").innerHTML = html;
 }
 
 /* ================= tabs + main render ================= */
-function switchTab(name){
+const TAB_NAMES = ["overview","transactions","insights","tax","mortgage"];
+function switchTab(name, focusTab){
+  if (!TAB_NAMES.includes(name)) name = "overview";
   state.tab = name;
-  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false"));
-  ["overview","transactions","insights","tax","mortgage"].forEach(t => { $("tab-" + t).hidden = t !== name; });
+  document.querySelectorAll(".tab").forEach(b => {
+    const on = b.dataset.tab === name;
+    b.setAttribute("aria-selected", on ? "true" : "false");
+    b.tabIndex = on ? 0 : -1;
+    if (on && focusTab) b.focus();
+  });
+  TAB_NAMES.forEach(t => { $("tab-" + t).hidden = t !== name; });
+  try { history.replaceState(null, "", "#" + name); } catch(e){}
   renderAll();
 }
 document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+$("tabBar").addEventListener("keydown", e => {
+  if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
+  const cur = TAB_NAMES.indexOf(state.tab); let nxt = cur;
+  if (e.key === "ArrowRight") nxt = (cur + 1) % TAB_NAMES.length;
+  else if (e.key === "ArrowLeft") nxt = (cur - 1 + TAB_NAMES.length) % TAB_NAMES.length;
+  else if (e.key === "Home") nxt = 0;
+  else if (e.key === "End") nxt = TAB_NAMES.length - 1;
+  e.preventDefault(); switchTab(TAB_NAMES[nxt], true);
+});
 $("chartLevel").addEventListener("change", e => { state.chartLevel = e.target.value; state.chartHidden.clear(); renderAll(); });
 $("pieLevel").addEventListener("change", e => { state.pieLevel = e.target.value; state.pieHidden.clear(); renderAll(); });
 $("txSearch").addEventListener("input", e => { state.txSearch = e.target.value; state.txShown = 100; renderTxns(); });
@@ -981,7 +1101,15 @@ $("txMore").addEventListener("click", () => { state.txShown += 200; renderTxns()
 $("txCsv").addEventListener("click", txCsv);
 $("txExportEdits").addEventListener("click", exportEdits);
 $("txCompact").addEventListener("click", () => { state.txCompact = !state.txCompact; renderTxns(); });
-$("txResetEdits").addEventListener("click", () => { edits = {}; saveEdits(); renderAll(); });
+$("txResetEdits").addEventListener("click", () => {
+  const n = Object.keys(edits).length;
+  if (!n) return;
+  /* these edits exist only in this browser until exported — one stray click
+     next to "Export my edits" would discard them with no way back */
+  if (!window.confirm("Discard all " + n + " edit" + (n === 1 ? "" : "s") + " made on this page? They are saved only in this browser and can't be recovered. Use \u201CExport my edits\u201D first if you want to keep them.")) return;
+  edits = {}; saveEdits(); renderAll();
+  $("txSearch").focus({preventScroll: true}); /* the reset button hides itself; don't drop focus to the page top */
+});
 /* tab-bar scroll hint: show the › only while more tabs sit off-screen to the right */
 function syncTabHint(){
   const bar = $("tabBar"), hint = $("tabScrollHint");
@@ -1007,6 +1135,8 @@ fetch("airbnb-accounting-data.json").then(r => { if (!r.ok) throw new Error("HTT
   .then(snap => {
     SNAP = snap; TXNS = snap.transactions;
     renderStamp(); renderMortgage(); renderAll(); syncTabHint();
+    const h = (location.hash || "").replace("#", "");
+    if (TAB_NAMES.includes(h) && h !== state.tab) switchTab(h);
   })
   .catch(err => {
     $("stamp").innerHTML = "";
